@@ -3,6 +3,8 @@
 PROJECT_ROOT="$HOME/clinical-multi-robot-collaboration-platform-system"
 ROS_WS="$PROJECT_ROOT/ros2_ws"
 
+source "$PROJECT_ROOT/scripts/use-system-python.sh"
+
 source /opt/ros/jazzy/setup.bash
 source "$ROS_WS/install/setup.bash"
 

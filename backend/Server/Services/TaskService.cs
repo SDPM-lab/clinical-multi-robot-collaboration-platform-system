@@ -252,6 +252,40 @@ public class TaskService : ITaskService
         finally { _store.DispatchGate.Release(); }
     }
 
+    // 模擬重新啟動後，PPO 與 RMF 記憶體中的任務都已消失。
+    // 已送出但尚未開始的任務退回待派遣，交由 DispatchDueTasksAsync 重新送出；
+    // 執行中的任務已中斷且無法續跑，標記為失敗。回傳 (退回數, 失敗數)。
+    internal async Task<(int Requeued, int Failed)> RecoverAfterDispatcherRestartAsync(CancellationToken cancellationToken)
+    {
+        await _store.DispatchGate.WaitAsync(cancellationToken);
+        try
+        {
+            var requeued = 0;
+            var failed = 0;
+            foreach (var task in _store.GetAll().Where(task => task.Dispatched && !task.IsSimulated))
+            {
+                if (task.Status is RobotTaskStatus.Pending or RobotTaskStatus.Assigned)
+                {
+                    task.Status = RobotTaskStatus.Pending;
+                    task.Dispatched = false;
+                    task.AssignedRobot = null;
+                    requeued++;
+                }
+                else if (task.Status == RobotTaskStatus.Running)
+                {
+                    task.Status = RobotTaskStatus.Failed;
+                    task.FinishedAt ??= DateTimeOffset.UtcNow;
+                    failed++;
+                }
+            }
+            return (requeued, failed);
+        }
+        finally
+        {
+            _store.DispatchGate.Release();
+        }
+    }
+
     // 建立後即提交派工；預定時間一併傳給派工服務，避免提早執行。
     internal async Task DispatchDueTasksAsync(CancellationToken cancellationToken)
     {

@@ -14,6 +14,7 @@ import TaskProgressTimeline from '@/components/overview/TaskProgressTimeline.vue
 import { dashboardSnapshot } from '@/data/dashboardSnapshot.js'
 import { hourlyObservedBatteryHistory, readObservedBatteryHistory, saveObservedBatteryHistory } from '@/data/dashboardBatteryHistory.js'
 import { taskApi } from '@/services/taskApi.js'
+import { notificationStore } from '@/stores/notificationStore.js'
 import { NAVIGATION_ASSETS } from '@/config/sceneAssets.js'
 import { locale, t } from '@/i18n/index.js'
 import {
@@ -26,7 +27,7 @@ import {
 } from '@/three/clinicOverviewPresets.js'
 
 defineProps({ theme: { type: String, default: 'light' } })
-defineEmits(['open-dispatch'])
+defineEmits(['open-history'])
 const params = new URLSearchParams(window.location.search)
 const cameraDebugEnabled = params.get('cameraDebug') === '1'
 const modelDebugEnabled = params.get('modelDebug') === '1'
@@ -38,9 +39,12 @@ const robotSnapshot = ref(null)
 const loadError = ref('')
 const lastDataRefresh = ref(null)
 const refreshingData = ref(false)
+const now = ref(Date.now())
+const telemetryStaleAfterMs = 15_000
 let pollTimer
 let graph = null
 const refresh = async () => {
+  now.value = Date.now()
   if (refreshingData.value) return
   refreshingData.value = true
   try {
@@ -68,10 +72,16 @@ onMounted(async () => {
 })
 const bottomPanelMode = computed(() => activeFloor.value === 'all' ? 'building-trend' : 'floor-realtime')
 const selectedFloorId = computed(() => normalizeFloor(activeFloor.value))
+const networkStatus = computed(() => robotSnapshot.value?.connection?.status)
+const robotConnected = robot => {
+  const lastUpdate = Date.parse(robot.lastUpdate)
+  return networkStatus.value === 'connected' && robot.hasTelemetry === true
+    && robot.status !== '離線' && Number.isFinite(lastUpdate)
+    && now.value - lastUpdate <= telemetryStaleAfterMs
+}
 const floorRobotStatus = computed(() => createFloorRobotStatus((liveData.value?.robots || []).map(robot => ({ ...robot,
-  battery: robotSnapshot.value?.connection?.status === 'connected' && robot.hasTelemetry && robot.state !== 'offline'
-    ? robot.battery : null,
-  updatedAt: robot.hasTelemetry ? robot.lastUpdate : null,
+  battery: robotConnected(robot) ? robot.battery : null,
+  updatedAt: robotConnected(robot) ? robot.lastUpdate : null,
   activeTaskId: liveData.value?.tasks.find(task => task.robotId === robot.id && task.status === 'executing')?.id,
 })), liveData.value?.tasks || []))
 const rollingHistory = useOverviewBatteryHistory(floorRobotStatus)
@@ -80,10 +90,55 @@ watch(rollingHistory, history => {
   observedBatteryHistory.value = hourlyObservedBatteryHistory(history, robotIds, observedBatteryHistory.value)
   saveObservedBatteryHistory(observedBatteryHistory.value)
 }, { immediate: true })
-const networkStatus = computed(() => robotSnapshot.value?.connection?.status)
 const connectionRobots = computed(() => robotSnapshot.value?.robots?.map(robot => ({
-  connectionState: robot.hasTelemetry && robot.status !== '離線' ? 'connected' : 'disconnected',
+  connectionState: robotConnected(robot) ? 'connected' : 'disconnected',
 })) ?? null)
+const connectionToasts = ref([])
+const connectionToast = computed(() => connectionToasts.value[0])
+let connectionToastTimer
+let lastConnectedCount
+let lastNetworkStatus
+
+function dismissConnectionToast() {
+  window.clearTimeout(connectionToastTimer)
+  connectionToasts.value.shift()
+  if (connectionToasts.value.length) {
+    connectionToastTimer = window.setTimeout(dismissConnectionToast, 5000)
+  }
+}
+
+function notifyConnection(notification) {
+  notificationStore.add(notification)
+  connectionToasts.value.push(notification)
+  if (connectionToasts.value.length === 1) {
+    connectionToastTimer = window.setTimeout(dismissConnectionToast, 5000)
+  }
+}
+
+watch(networkStatus, status => {
+  if (status !== 'connected' && status !== 'disconnected') return
+  const previous = lastNetworkStatus ?? 'connected'
+  lastNetworkStatus = status
+  if (status === previous) return
+
+  const reconnected = status === 'connected'
+  notifyConnection({
+    key: reconnected ? 'dashboard.rosReconnected' : 'dashboard.rosDisconnected',
+    type: reconnected ? 'success' : 'error',
+  })
+})
+
+watch(connectionRobots, robots => {
+  if (!robots?.length) return
+  const connected = robots.filter(robot => robot.connectionState === 'connected').length
+  const previous = lastConnectedCount ?? robots.length
+  lastConnectedCount = connected
+  if (connected === previous) return
+
+  const type = connected < previous ? 'error' : 'success'
+  const key = type === 'error' ? 'dashboard.fleetDisconnected' : 'dashboard.fleetReconnected'
+  notifyConnection({ key, type, params: { count: Math.abs(connected - previous) } })
+})
 const floorAnchors = ref({})
 const interactionTarget = ref(modelDebugEnabled && !cameraDebugEnabled ? 'model' : 'camera')
 const selectedCompletion = computed(() => activeFloor.value === 'all' ? ['floor1','floor2','floor3'].map((id,index) => ({ id, label: t('dashboard.floor', { number: index + 1 }), percentage: index === 0 ? liveData.value?.completion.percentage : null })) : ({ label: t('dashboard.floor', { number: activeFloor.value }), ...(String(activeFloor.value) === '1' ? liveData.value?.completion : {completed:0,total:0,percentage:null}) }))
@@ -158,7 +213,7 @@ const copyActivePreset = async () => {
   catch { showStatus('無法存取剪貼簿') }
 }
 const savePreset = () => { persistAndLogPreset(); showStatus('已保存') }
-onBeforeUnmount(() => { clearInterval(pollTimer); clearTimeout(modelSaveTimer); clearTimeout(copyStatusTimer) })
+onBeforeUnmount(() => { clearTimeout(connectionToastTimer); clearInterval(pollTimer); clearTimeout(modelSaveTimer); clearTimeout(copyStatusTimer) })
 </script>
 
 <template>
@@ -188,7 +243,7 @@ onBeforeUnmount(() => { clearInterval(pollTimer); clearTimeout(modelSaveTimer); 
         <span>{{ dashboardDataStatus.message }}</span>
         <button v-if="loadError" type="button" @click="refresh">{{ t('common.retry') }}</button>
       </div>
-      <OverviewCalendar v-model="selectedDate" :dates="dailySchedules" @view-all="panel => $emit('open-dispatch', panel)" />
+      <OverviewCalendar v-model="selectedDate" :dates="dailySchedules" @view-all="$emit('open-history')" />
       <TaskProgressTimeline v-model="selectedRobot" :progress-by-robot="taskProgressByRobot" />
     </div>
 
@@ -205,6 +260,16 @@ onBeforeUnmount(() => { clearInterval(pollTimer); clearTimeout(modelSaveTimer); 
       </div>
     </aside>
 
+    <Teleport to="body">
+      <Transition name="connection-toast">
+        <div v-if="connectionToast" class="connection-toast" :data-type="connectionToast.type"
+          :role="connectionToast.type === 'error' ? 'alert' : 'status'">
+          {{ t(connectionToast.key, connectionToast.params) }}
+          <button type="button" :aria-label="t('dispatch.closeNotification')" @click="dismissConnectionToast">×</button>
+        </div>
+      </Transition>
+    </Teleport>
+
     <aside v-if="debugEnabled" class="overview-debug-panel">
       <header><strong>Overview 調整</strong><span>{{ copyStatus }}</span></header>
       <div v-if="cameraDebugEnabled && modelDebugEnabled" class="debug-target-switch"><button type="button" :class="{ active: interactionTarget === 'camera' }" @click="interactionTarget = 'camera'">操作相機</button><button type="button" :class="{ active: interactionTarget === 'model' }" @click="interactionTarget = 'model'">操作模型</button></div>
@@ -217,6 +282,35 @@ onBeforeUnmount(() => { clearInterval(pollTimer); clearTimeout(modelSaveTimer); 
 <style scoped>
 @property --completion-border-angle{syntax:'<angle>';inherits:false;initial-value:0deg}
 .clinic-overview-dashboard{--overview-text:var(--text-primary);--overview-muted:var(--text-secondary);--overview-border:var(--info-divider);--overview-divider:var(--info-divider);--overview-orange:var(--overview-accent-text);--overview-rail-width:clamp(310px,22vw,350px);position:absolute;z-index:3;inset:0;height:100%;min-height:0;overflow:hidden;background:transparent;color:var(--overview-text);font-size:var(--font-body);line-height:1.35}
+.connection-toast {
+  position: fixed;
+  z-index: 80;
+  top: 78px;
+  right: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(360px, calc(100vw - 56px));
+  padding: 12px 16px;
+  border: 1px solid #b5d9c1;
+  border-radius: 8px;
+  background: #eaf7ee;
+  color: #265d40;
+  box-shadow: 0 8px 28px #366c4820;
+  font-size: 13px;
+}
+.connection-toast[data-type="error"] {
+  border-color: #efb9bf;
+  background: #fff0f0;
+  color: #873d43;
+  box-shadow: 0 8px 28px #ab4b5520;
+}
+.connection-toast button { border: 0; background: none; color: inherit; cursor: pointer; }
+.connection-toast-enter-active,.connection-toast-leave-active { transition: opacity .2s; }
+.connection-toast-enter-from,.connection-toast-leave-to { opacity: 0; }
+@media(prefers-reduced-motion:reduce) {
+  .connection-toast-enter-active,.connection-toast-leave-active { transition: none; }
+}
 .dashboard-data-status{position:relative;z-index:7;display:flex;box-sizing:border-box;align-items:center;justify-content:flex-end;gap:10px;width:100%;min-height:30px;padding:4px 0;color:var(--text-secondary);font-size:11px;text-align:right;background:transparent;border:0;box-shadow:none;backdrop-filter:none}.dashboard-data-status[data-state=fresh]{color:var(--text-secondary)}.dashboard-data-status[data-state=stale]{color:var(--semantic-error)}.dashboard-data-status button{padding:2px 7px;color:inherit;font:inherit;background:transparent;border:1px solid currentColor;border-radius:5px;cursor:pointer}
 .clinic-building-stage{position:absolute;inset:0;background:transparent}
 .completion-panel{--panel-delay:100ms;position:absolute;z-index:6;isolation:isolate;top:142px;left:22px;width:298px;height:286px;scale:1.14;transform-origin:top left;background:var(--overview-completion-background);backdrop-filter:var(--overview-completion-backdrop);-webkit-backdrop-filter:var(--overview-completion-backdrop);border-radius:4px;padding:12px 22px 20px;overflow:hidden;color:var(--text-primary)}.completion-border-shell::before{display:none}.completion-panel-content{position:relative;z-index:1;display:grid;width:100%;height:100%;grid-template-rows:26px 164px 42px;row-gap:8px;align-content:start;justify-items:center}@keyframes completion-border-flow{to{--completion-border-angle:360deg}}@keyframes completion-glass-shimmer{0%,20%{opacity:0;transform:translateX(-38%) rotate(4deg)}38%{opacity:.8}64%{opacity:.42}84%,100%{opacity:0;transform:translateX(38%) rotate(4deg)}}

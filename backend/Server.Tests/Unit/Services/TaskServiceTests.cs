@@ -200,6 +200,43 @@ public class TaskServiceTests
     }
 
     [Fact]
+    public async Task DispatcherRestartRequeuesWaitingTasksAndFailsInterruptedOnes()
+    {
+        var factory = new RecordingHttpClientFactory();
+        var service = new TaskService(new TaskStore(), new HttpTaskDispatcher(factory, DispatchConfiguration(), NullLogger<HttpTaskDispatcher>.Instance), NullLogger<TaskService>.Instance);
+        var sent = await service.CreateTaskAsync(new() { Source = "pharmacy", Destination = "ward_a", ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
+        var assigned = await service.CreateTaskAsync(new() { Source = "ward_a", Destination = "lab", ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
+        var running = await service.CreateTaskAsync(new() { Source = "pharmacy", Destination = "lab", ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
+        await service.DispatchDueTasksAsync(default);
+        Assert.Equal(3, factory.Requests);
+        Assert.True(await service.UpdateTaskDispatchAsync(assigned.Id, true, "robot-a"));
+        Assert.True(await service.UpdateTaskStatusAsync(running.Id, RobotTaskStatus.Running, robotId: "robot-b"));
+
+        var (requeued, failed) = await service.RecoverAfterDispatcherRestartAsync(default);
+
+        Assert.Equal((2, 1), (requeued, failed));
+        Assert.All(new[] { sent, assigned }, task =>
+        {
+            Assert.Equal(RobotTaskStatus.Pending, task.Status);
+            Assert.False(task.Dispatched);
+            Assert.Null(task.AssignedRobot);
+        });
+        Assert.Equal(RobotTaskStatus.Failed, running.Status);
+        Assert.NotNull(running.FinishedAt);
+        await service.DispatchDueTasksAsync(default);
+        Assert.Equal(5, factory.Requests);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:5050/api/hospital/tasks", "http://localhost:5050/api/health")]
+    [InlineData(null, null)]
+    [InlineData("not a url", null)]
+    public void DispatcherHealthUrlIsDerivedFromTheDispatchEndpoint(string? endpoint, string? expected)
+    {
+        Assert.Equal(expected, DispatcherRestartWatcher.HealthUrl(endpoint)?.ToString());
+    }
+
+    [Fact]
     public async Task DifferentServiceInstancesShareTasksAndDispatchLockThroughStore()
     {
         using var store = new TaskStore();

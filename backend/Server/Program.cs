@@ -69,6 +69,7 @@ builder.Services.AddScoped<ITaskDispatcher, HttpTaskDispatcher>();
 builder.Services.AddScoped<RosTaskStatusHandler>();
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddHostedService<TaskScheduleWorker>();
+builder.Services.AddHostedService<Server.Services.Tasks.DispatcherRestartWatcher>();
 builder.Services.AddSingleton<RobotStateStore>();
 builder.Services.AddSingleton<RosBridgeTestService>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<RosBridgeTestService>());

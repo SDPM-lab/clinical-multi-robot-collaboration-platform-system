@@ -307,15 +307,21 @@ def launch_setup(context, *args, **kwargs):
 
         )
 
+        render_args = []
+        server_prefix = []
+        if os.getenv("HOSPITAL_GAZEBO_HEADLESS", "1") == "1":
+            server_prefix = ["env", "-u", "DISPLAY", "-u", "LIBGL_ALWAYS_SOFTWARE"]
+            render_args = ["--headless-rendering", "--render-engine-server", "ogre2"]
+
         gz_server = ExecuteProcess(
-            cmd=[
+            cmd=server_prefix + [
                 "gz",
                 "sim",
                 "-s",
                 "-r",
                 world_path,
                 "--verbose",
-            ],
+            ] + render_args,
             output="screen",
         )
 
@@ -524,6 +530,11 @@ def launch_setup(context, *args, **kwargs):
 def generate_launch_description():
 
     return LaunchDescription([
+        DeclareLaunchArgument(
+            "robot_model",
+            default_value="full",
+            choices=["full"],
+        ),
 
         DeclareLaunchArgument(
             "start_controllers",

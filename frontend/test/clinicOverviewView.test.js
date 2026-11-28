@@ -79,14 +79,14 @@ describe('clinic overview view', () => {
     wrapper.unmount()
   })
 
-  it('opens dispatch schedule from the daily schedule View all action', async () => {
+  it('opens schedule history from the daily schedule View all action', async () => {
     const wrapper = mount(ClinicOverviewView, {
       props: { data: overviewDemoData, theme: 'light' },
       global: { stubs: { ClinicOverviewScene: SceneStub, RobotPreviewStrip: true } },
     })
 
     await wrapper.get('.overview-calendar header > button').trigger('click')
-    expect(wrapper.emitted('open-dispatch')).toEqual([['schedule']])
+    expect(wrapper.emitted('open-history')).toEqual([[]])
     wrapper.unmount()
   })
 

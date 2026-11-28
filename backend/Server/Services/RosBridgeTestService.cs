@@ -174,6 +174,26 @@ public class RosBridgeTestService : BackgroundService
         }
     }
 
+    // nav_msgs/Path -> [x, y] points in metres, thinned to at most PlanMaxPoints
+    // (keeping both ends) so seven robots updating every second stay light.
+    private const int PlanMaxPoints = 60;
+    internal static double[][] ReadPlan(JsonElement message)
+    {
+        if (!message.TryGetProperty("poses", out var poses) || poses.ValueKind != JsonValueKind.Array) return [];
+        var points = new List<double[]>();
+        foreach (var stamped in poses.EnumerateArray())
+        {
+            if (stamped.TryGetProperty("pose", out var pose) && pose.TryGetProperty("position", out var position) &&
+                position.TryGetProperty("x", out var x) && x.TryGetDouble(out var px) &&
+                position.TryGetProperty("y", out var y) && y.TryGetDouble(out var py) &&
+                double.IsFinite(px) && double.IsFinite(py))
+                points.Add([Math.Round(px, 3), Math.Round(py, 3)]);
+        }
+        if (points.Count <= PlanMaxPoints) return points.ToArray();
+        var step = (points.Count - 1) / (double)(PlanMaxPoints - 1);
+        return Enumerable.Range(0, PlanMaxPoints).Select(index => points[(int)Math.Round(index * step)]).ToArray();
+    }
+
     private async Task ConnectAndListen(CancellationToken ct)
     {
         using var ws = new ClientWebSocket();
@@ -222,6 +242,21 @@ public class RosBridgeTestService : BackgroundService
             WebSocketMessageType.Text,
             true,
             ct);
+
+        // 每台機器人的 Nav2 全域路徑（實際行進路線，繞路時會重新規劃）；每台每秒最多一則。
+        foreach (var registration in _store.GetRegistrations())
+        {
+            var planSubscription = JsonSerializer.Serialize(new
+            {
+                op = "subscribe", topic = $"/{registration.RosName}/plan", type = "nav_msgs/msg/Path",
+                throttle_rate = 1000, queue_length = 1,
+            });
+            await ws.SendAsync(Encoding.UTF8.GetBytes(planSubscription), WebSocketMessageType.Text, true, ct);
+        }
+
+        // PPO 以後端 task_id 回報執行進度；RMF 的 /task_summaries 使用 RMF 自己的 task_id，無法對應。
+        var taskStatusSubscription = JsonSerializer.Serialize(new { op = "subscribe", topic = "/hospital_task_status", type = "std_msgs/msg/String" });
+        await ws.SendAsync(Encoding.UTF8.GetBytes(taskStatusSubscription), WebSocketMessageType.Text, true, ct);
 
         if (_acceptLegacyRmfDispatchReports)
         {
@@ -278,6 +313,25 @@ public class RosBridgeTestService : BackgroundService
                 using var scope = _scopeFactory.CreateScope();
                 if (_acceptLegacyRmfDispatchReports)
                     await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleDispatchAsync(root.GetProperty("msg"));
+                return;
+            }
+
+            if (topic is not null && topic.EndsWith("/plan", StringComparison.Ordinal) && topic.Count(c => c == '/') == 2)
+            {
+                _store.UpdatePlan(topic[1..^"/plan".Length], ReadPlan(root.GetProperty("msg")));
+                return;
+            }
+
+            if (topic == "/hospital_task_status")
+            {
+                // std_msgs/String：data 內為 JSON {task_id, state, robot_name}，狀態碼同 TaskSummary。
+                if (!root.GetProperty("msg").TryGetProperty("data", out var statusData) ||
+                    statusData.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(statusData.GetString()))
+                    return;
+                using var statusDocument = JsonDocument.Parse(statusData.GetString()!);
+                using var scope = _scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleAsync(statusDocument.RootElement);
                 return;
             }
 

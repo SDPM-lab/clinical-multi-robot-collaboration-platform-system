@@ -174,7 +174,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-prima
 .detail-header h2 { margin: 0; font-size: 13px; font-weight: 650; }
 .detail-header h2 span { color: var(--text-muted); font-size: 11px; font-weight: 450; }
 .floor-label { color: var(--text-muted); font-size: 10px; }
-.route-map { height: clamp(180px, 24vh, 230px); margin-top: 14px; overflow: hidden; background: var(--history-soft); border: 1px solid var(--history-line); border-radius: 10px; }
+.route-map { height: 225px; margin-top: 14px; overflow: hidden; background: var(--history-soft); border: 1px solid var(--history-line); border-radius: 10px; }
+@media (min-width: 1101px) {
+  .detail-scroll:has(> .route-map) { display: flex; flex-direction: column; overflow: visible; }
+  .detail-scroll:has(> .route-map) > :not(.route-map) { flex-shrink: 0; }
+  .detail-scroll > .route-map { flex: 0 1 225px; min-height: 0; }
+}
 .route-map :deep(.mini-map) { border: 0; box-shadow: none; }
 .route-map :deep(.map-controls button) { background: var(--history-surface); border-color: var(--history-line); box-shadow: none; }
 .route-map :deep(.is-historical) { background: #f6f7f4; }
@@ -204,6 +209,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-prima
 .task-timeline strong { color: var(--text-primary); font-size: 11px; font-weight: 600; }
 .task-timeline small { overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .task-timeline time { color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.task-route-steps { margin-bottom: 6px; }
+.task-route-steps li { min-height: 40px; }
 
 @media(max-width:1100px) {
   .schedule-history-page { display: flex; flex-direction: column; overflow-y: auto; }

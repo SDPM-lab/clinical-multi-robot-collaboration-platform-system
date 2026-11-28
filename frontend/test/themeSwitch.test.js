@@ -128,28 +128,25 @@ describe('theme switching', () => {
     wrapper.unmount()
   })
 
-  it('opens the dispatch Schedule tab from Overview View all', async () => {
+  it('opens Schedule History from Overview View all', async () => {
     const router = await createTestRouter()
     const wrapper = mount(AppShellView, {
       global: {
         plugins: [router],
         stubs: {
           ClinicOverviewView: {
-            emits: ['open-dispatch'],
-            template: `<button class="view-all" @click="$emit('open-dispatch', 'schedule')">View all</button>`,
+            emits: ['open-history'],
+            template: `<button class="view-all" @click="$emit('open-history')">View all</button>`,
           },
-          TaskDispatchView: {
-            props: ['initialPanel'],
-            template: '<div class="dispatch-view-stub" :data-initial-panel="initialPanel" />',
-          },
+          ScheduleHistoryView: { template: '<div class="history-view-stub" />' },
           HospitalScene: true,
         },
       },
     })
 
     await wrapper.get('.view-all').trigger('click')
-    expect(wrapper.get('.dispatch-view-stub').attributes('data-initial-panel')).toBe('schedule')
-    expect(wrapper.findAll('.overview-nav__link').find((button) => button.text() === '任務派遣').attributes('aria-current')).toBe('page')
+    expect(wrapper.find('.history-view-stub').exists()).toBe(true)
+    expect(wrapper.findAll('.overview-nav__link').find((button) => button.text() === '排程歷史').attributes('aria-current')).toBe('page')
     wrapper.unmount()
   })
 })

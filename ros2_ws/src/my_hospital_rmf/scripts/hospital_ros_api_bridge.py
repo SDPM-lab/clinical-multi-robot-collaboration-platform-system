@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import uuid
 from typing import List, Optional
 
 import rclpy
@@ -17,6 +18,10 @@ import uvicorn
 
 
 ROS_TASK_TOPIC_NAME = "/hospital_task_request"
+# Changes every time the simulation starts. The PPO scheduler and RMF keep their
+# task queues in memory, so the backend compares this value to detect a restart
+# and re-dispatch tasks the new simulation does not know about.
+BOOT_ID = str(uuid.uuid4())
 ROS_FLEET_TOPIC_NAME = "/fleet_states"
 
 VALID_TASK_TYPES = {
@@ -266,6 +271,8 @@ def health():
 
     return {
         "status": "ok",
+
+        "boot_id": BOOT_ID,
 
         "ros_task_topic":
             ROS_TASK_TOPIC_NAME,

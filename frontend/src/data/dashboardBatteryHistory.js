@@ -28,31 +28,47 @@ const clockTime = timestamp => new Intl.DateTimeFormat('en-GB', {
 export function hourlyObservedBatteryHistory(rollingHistory, robotIds, previous = {}) {
   return Object.fromEntries(floorIds.map(floor => {
     const readings = rollingHistory[floor] || {}
-    const timestamps = [...new Set(Object.values(readings).flatMap(points => points.map(point => point.timestamp)))]
-      .filter(Number.isFinite).sort((a, b) => a - b)
-    const hourly = new Map((previous[floor] || []).map(row => [row.hourStart, row]))
-    for (const timestamp of timestamps) {
-      const hour = new Date(timestamp)
-      hour.setMinutes(0, 0, 0)
-      const hourStart = hour.getTime()
-      const latest = Object.fromEntries(robotIds.map(id => [
-        id, readings[id]?.filter(point => point.timestamp >= hourStart && point.timestamp <= timestamp).at(-1),
-      ]))
-      const existing = hourly.get(hourStart)
-      const observedTimestamps = Object.fromEntries(robotIds.map(id => [
-        id, Math.max(existing?.observedTimestamps[id] ?? -Infinity, latest[id]?.timestamp ?? -Infinity),
-      ]))
-      hourly.set(hourStart, {
-        hourStart,
-        time: clockTime(hour),
-        batteries: Object.fromEntries(robotIds.map(id => [
-          id, latest[id] && latest[id].timestamp >= (existing?.observedTimestamps[id] ?? -Infinity)
-            ? latest[id].value : existing?.batteries[id] ?? null,
-        ])),
-        observedTimes: Object.fromEntries(robotIds.map(id => [id, Number.isFinite(observedTimestamps[id]) ? clockTime(observedTimestamps[id]) : null])),
-        observedTimestamps,
-      })
+    const hourly = new Map((previous[floor] || []).map(row => [row.hourStart, structuredBatteryRow(row)]))
+    for (const id of robotIds) {
+      const points = [...(readings[id] || [])].sort((a, b) => a.timestamp - b.timestamp)
+      for (const { timestamp, value } of points) {
+        if (!Number.isFinite(timestamp) || !Number.isFinite(value)) continue
+        const hour = new Date(timestamp)
+        hour.setMinutes(0, 0, 0)
+        const hourStart = hour.getTime()
+        if (!hourly.has(hourStart)) {
+          hourly.set(hourStart, {
+            hourStart,
+            time: clockTime(hour),
+            batteries: Object.fromEntries(robotIds.map(id => [id, null])),
+            observedTimes: Object.fromEntries(robotIds.map(id => [id, null])),
+            observedTimestamps: {},
+            totals: {},
+            sampleCounts: {},
+          })
+        }
+        const row = hourly.get(hourStart)
+        if (timestamp <= (row.observedTimestamps[id] ?? -Infinity)) continue
+        row.totals[id] = (row.totals[id] ?? 0) + value
+        row.sampleCounts[id] = (row.sampleCounts[id] ?? 0) + 1
+        row.batteries[id] = row.totals[id] / row.sampleCounts[id]
+        row.observedTimes[id] = clockTime(timestamp)
+        row.observedTimestamps[id] = timestamp
+      }
     }
     return [floor, [...hourly.values()].sort((a, b) => a.hourStart - b.hourStart).slice(-5)]
   }))
+}
+
+function structuredBatteryRow(row) {
+  const recorded = Object.entries(row.batteries).filter(([, value]) => Number.isFinite(value))
+  return {
+    ...row,
+    batteries: { ...row.batteries },
+    observedTimes: { ...row.observedTimes },
+    observedTimestamps: { ...row.observedTimestamps },
+    // Older saved rows contain one recorded reading per robot.
+    totals: { ...(row.totals ?? Object.fromEntries(recorded)) },
+    sampleCounts: { ...(row.sampleCounts ?? Object.fromEntries(recorded.map(([id]) => [id, 1]))) },
+  }
 }
