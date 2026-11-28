@@ -16,6 +16,10 @@ export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-101}"
 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 export CYCLONEDDS_URI="${HOSPITAL_CYCLONEDDS_URI:-file://$hospital_dir/ros2_ws/src/my_hospital_rmf/config/cyclonedds_7robots.xml}"
+if [[ "$CYCLONEDDS_URI" == file://* && ! -r "${CYCLONEDDS_URI#file://}" ]]; then
+    echo "CycloneDDS configuration is missing: ${CYCLONEDDS_URI#file://}" >&2
+    exit 1
+fi
 export GZ_PARTITION="${HOSPITAL_GZ_PARTITION:-hospital_vnc_$$_$(date +%s)}"
 xdpyinfo >/dev/null
 

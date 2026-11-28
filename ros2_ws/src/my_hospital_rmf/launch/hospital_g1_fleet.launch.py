@@ -388,8 +388,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument(
             "robot_model",
-            default_value="lightweight",
-            choices=["full", "lightweight"],
+            default_value="full",
+            choices=["full"],
         ),
 
         DeclareLaunchArgument(
