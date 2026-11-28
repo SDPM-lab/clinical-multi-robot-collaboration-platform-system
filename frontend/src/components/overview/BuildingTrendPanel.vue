@@ -31,7 +31,7 @@ const charts = computed(() => ['floor1','floor2','floor3'].map((floorId, floorIn
   const rows = (props.history[floorId] || []).slice(-5)
   const points = rows.map((row, index) => ({
     time: row.time,
-    observedTimes: row.observedTimes || {},
+    sampleCounts: row.sampleCounts || {},
     values: robotIds.map(id => Number.isFinite(row.batteries?.[id]) ? Math.max(0, Math.min(100, row.batteries[id])) : null),
     x: plotLeft + (index + .5) * (plotSize.value.width - plotLeft - plotRight) / Math.max(1, rows.length),
   }))
@@ -53,7 +53,7 @@ const charts = computed(() => ['floor1','floor2','floor3'].map((floorId, floorIn
         </defs>
         <g class="chart-axes"><g v-for="tick in [0,50,100]" :key="tick"><line :x1="plotLeft" :x2="plotSize.width-plotRight+2" :y1="chartY(tick)" :y2="chartY(tick)"/><text :x="plotLeft-6" :y="chartY(tick)+3" text-anchor="end">{{tick}}</text></g></g>
         <g v-for="(point,index) in chart.points" :key="point.time">
-          <g v-for="(value,robotIndex) in point.values" :key="robotIndex"><rect v-if="value !== null" class="robot-bar" :x="point.x+(robotIndex-3)*(barWidth+barGap)-barWidth/2" :y="chartY(value)" :width="barWidth" :height="baseline-chartY(value)" :fill="`url(#${gradientPrefix}-${chart.floorId}-${robotIndex})`" :style="{'--bar-index':robotIndex,'--hour-index':index}"><title>{{ point.observedTimes[robotIds[robotIndex]] || point.time }} {{ robotIds[robotIndex] }}：{{value}}%</title></rect></g>
+          <g v-for="(value,robotIndex) in point.values" :key="robotIndex"><rect v-if="value !== null" class="robot-bar" :x="point.x+(robotIndex-3)*(barWidth+barGap)-barWidth/2" :y="chartY(value)" :width="barWidth" :height="baseline-chartY(value)" :fill="`url(#${gradientPrefix}-${chart.floorId}-${robotIndex})`" :style="{'--bar-index':robotIndex,'--hour-index':index}"><title>{{ t('dashboard.batteryAverageDetail', { hour: point.time, robot: robotIds[robotIndex], value: Number(value.toFixed(1)), count: point.sampleCounts[robotIds[robotIndex]] ?? 1 }) }}</title></rect></g>
           <text v-if="index % Math.max(1, Math.ceil(42 * chart.points.length / (plotSize.width - plotLeft - plotRight))) === 0" :x="point.x" :y="baseline + 16" text-anchor="middle" class="time-label">{{ point.time }}</text>
         </g>
         <text v-if="!chart.points.length" :x="(plotLeft + plotSize.width - plotRight) / 2" :y="chartY(50) - 6" text-anchor="middle">尚無歷史資料</text>

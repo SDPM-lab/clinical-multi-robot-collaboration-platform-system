@@ -236,7 +236,7 @@ onBeforeUnmount(() => {
     <ClinicOverviewView
       v-if="activeSection === 'overview'"
       :theme="currentTheme"
-      @open-dispatch="panel => selectSection('dispatch', panel)"
+      @open-history="selectSection('history')"
     />
     <div class="overview-overlay">
       <header class="overview-navbar top-navbar" :class="{'history-navbar':activeSection==='history'}">

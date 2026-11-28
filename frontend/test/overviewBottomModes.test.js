@@ -6,7 +6,7 @@ it('switches from building charts to scoped floor robots and back',async()=>{
  const wrapper=mount(ClinicOverviewView,{props:{data:overviewDemoData},global:{stubs:{ClinicOverviewScene:true}}})
  expect(wrapper.findAll('.floor-chart')).toHaveLength(3)
  expect(wrapper.find('.average-line').exists()).toBe(false)
- expect(wrapper.text()).not.toContain('平均電量')
+ expect(wrapper.text()).toContain('ROS 2 每小時平均電量')
  expect(wrapper.get('.bottom-status-panel').attributes('data-mode')).toBe('building-trend')
  expect(wrapper.find('.floor-realtime-panel').exists()).toBe(false)
  await wrapper.findAll('.floor-label')[2].trigger('click')

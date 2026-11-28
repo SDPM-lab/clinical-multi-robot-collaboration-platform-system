@@ -29,11 +29,11 @@ it('bounds telemetry, isolates floors, deduplicates unrelated updates, and stops
   await nextTick()
   expect(history.floor2.R01).toHaveLength(1)
 })
-it('shows hourly labels and the actual reading time in bar details', () => {
+it('shows the hour and average reading in bar details', () => {
   const wrapper = mount(BuildingTrendPanel, { props: { history: { floor1: [{ time: '08:00', observedTimes: { [robotIds[0]]: '08:41' }, batteries: { [robotIds[0]]: 82 } }] } } })
   const chart = wrapper.findAll('.floor-chart')[0]
   expect(chart.findAll('svg text').map(label => label.text())).toEqual(['0', '50', '100', '08:00'])
-  expect(chart.get('.robot-bar title').text()).toContain('08:41')
+  expect(chart.get('.robot-bar title').text()).toContain('08:00')
   expect(chart.get('.robot-bar title').text()).toContain('82%')
   wrapper.unmount()
 })

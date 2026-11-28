@@ -27,7 +27,7 @@ import {
 } from '@/three/clinicOverviewPresets.js'
 
 defineProps({ theme: { type: String, default: 'light' } })
-defineEmits(['open-dispatch'])
+defineEmits(['open-history'])
 const params = new URLSearchParams(window.location.search)
 const cameraDebugEnabled = params.get('cameraDebug') === '1'
 const modelDebugEnabled = params.get('modelDebug') === '1'
@@ -243,7 +243,7 @@ onBeforeUnmount(() => { clearTimeout(connectionToastTimer); clearInterval(pollTi
         <span>{{ dashboardDataStatus.message }}</span>
         <button v-if="loadError" type="button" @click="refresh">{{ t('common.retry') }}</button>
       </div>
-      <OverviewCalendar v-model="selectedDate" :dates="dailySchedules" @view-all="panel => $emit('open-dispatch', panel)" />
+      <OverviewCalendar v-model="selectedDate" :dates="dailySchedules" @view-all="$emit('open-history')" />
       <TaskProgressTimeline v-model="selectedRobot" :progress-by-robot="taskProgressByRobot" />
     </div>
 
