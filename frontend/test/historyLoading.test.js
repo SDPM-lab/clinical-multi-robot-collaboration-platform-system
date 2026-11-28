@@ -17,7 +17,7 @@ it('uses the shared loader, then shows an honest empty state without a timer',as
  expect(wrapper.find('.history-empty').exists()).toBe(true)
  expect(wrapper.find('.history-empty button').exists()).toBe(false)
  expect(wrapper.get('.task-record-empty').text()).toBe('沒有符合條件的任務')
- expect(wrapper.findAll('.history-metric')).toHaveLength(4)
+ expect(wrapper.findAll('.history-metric')).toHaveLength(5)
  wrapper.unmount()
 })
 it('shows errors and retries initialization using the same loader',async()=>{

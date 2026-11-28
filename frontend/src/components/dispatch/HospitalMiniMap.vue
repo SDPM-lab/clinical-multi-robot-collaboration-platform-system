@@ -6,6 +6,8 @@ import { NAVIGATION_ASSETS } from '@/config/sceneAssets.js'
 import { getRobotVisualTheme } from '@/config/robotVisualThemes.js'
 import { historyStatusColors } from '@/data/historyPresentation.js'
 import { t, translateLocation } from '@/i18n/index.js'
+import { nearestVertex } from '@/data/liveMapSnapshot.js'
+import { robotDisplayCode } from '@/config/robotDisplayCode.js'
 import { fitMapToViewport, getMapBounds, getRoomSelectableWaypoints, rmfToMapPoint } from './dispatchMapGeometry.js'
 
 const props = defineProps({
@@ -13,10 +15,17 @@ const props = defineProps({
   robotId: { type: String, default: 'R01' }, compact: { type: Boolean, default: false }, readOnly: { type: Boolean, default: false },
   routeCoordinates: { type: Array, default: () => [] }, routeProgress: { type: Number, default: 0.5 },
   historical: { type: Boolean, default: false }, historyStatus: { type: String, default: '' },
+  // Graph waypoint names (e.g. consult_3_2). Preferred over the display labels in
+  // source/destination, which are ambiguous and cover only the demo locations.
+  sourceWaypoint: { type: String, default: '' }, destinationWaypoint: { type: String, default: '' },
+  // RMF pose {x, y} where the robot set off; draws robot -> source -> destination.
+  startPosition: { type: Object, default: null },
   selectionMode: { type: String, default: 'destination' }, allowedLocations: { type: Array, default: () => Object.values(locationDetails).map(({label}) => label) },
   viewportInsets: { type: Object, default: () => ({ left: 20, right: 20, top: 88, bottom: 72 }) },
 })
-const emit = defineEmits(['select-source', 'select-destination'])
+// route-stops: { start, stops }: the graph vertex nearest the robot's start (or
+// null), and waypoint names from the source to the destination.
+const emit = defineEmits(['select-source', 'select-destination', 'route-stops'])
 const root = ref(null), svg = ref(null), data = ref(null), floorplan = ref(null)
 const selected = ref(null), roomChoices = ref([]), loading = ref(true), error = ref(''), floorError = ref('')
 const viewport = ref({ width: 850, height: 600 })
@@ -68,12 +77,29 @@ const robotPoints = computed(() => props.robots.flatMap((robot) => {
     ? pose : namedByLabel.value.get(robot.currentLocation) || data.value?.namedWaypoints?.find(({name}) => name === robot.currentWaypoint) || (robot.currentLocation === 'Main Entrance' ? mainEntrance.value : null)
   return location ? [{ ...robot, location }] : []
 }))
+const waypointByName = computed(() => new Map((data.value?.namedWaypoints || []).map((point) => [point.name, point])))
+const hasStartPosition = computed(() => Number.isFinite(props.startPosition?.x) && Number.isFinite(props.startPosition?.y))
+const startVertex = computed(() => data.value && hasStartPosition.value ? nearestVertex(data.value, props.startPosition) : null)
+const taskVertexIds = computed(() => {
+  if (!data.value) return []
+  const start = waypointByName.value.get(props.sourceWaypoint) || namedByLabel.value.get(props.source)
+  const end = waypointByName.value.get(props.destinationWaypoint) || namedByLabel.value.get(props.destination)
+  return start && end ? shortestVertexPath(data.value, start.id, end.id) : []
+})
+const routeVertexIds = computed(() => {
+  const task = taskVertexIds.value
+  if (!task.length || !startVertex.value || startVertex.value.id === task[0]) return task
+  const approach = shortestVertexPath(data.value, startVertex.value.id, task[0])
+  return approach.length > 1 ? [...approach, ...task.slice(1)] : task
+})
 const routePoints = computed(() => {
   if (props.compact && props.routeCoordinates.length) return props.routeCoordinates.map(([x,y]) => ({x,y}))
-  const start = namedByLabel.value.get(props.source), end = namedByLabel.value.get(props.destination)
-  if (!start || !end || !data.value) return []
-  return shortestVertexPath(data.value, start.id, end.id).map((vertexId) => mapPoint(vertices.value.get(vertexId)))
+  return routeVertexIds.value.map((vertexId) => mapPoint(vertices.value.get(vertexId)))
 })
+watch([taskVertexIds, startVertex], ([ids, start]) => emit('route-stops', {
+  start: start?.name || null,
+  stops: ids.map((id) => vertices.value.get(id)?.name).filter(Boolean),
+}), { immediate: true })
 const routeUnavailable = computed(() => !loading.value && data.value && props.source && props.destination && !routePoints.value.length)
 const roomPalette = { consultation: ['#f5d8c8','#d6b4a1'], ward: ['#d8e4da','#b3c7b6'], examination: ['#dae5ed','#b8cbd8'], charging: ['#eadfc0','#cabc94'], support: ['#e3ddec','#c6bbd4'], nursing: ['#d0e5df','#adc9c0'] }
 const rooms = computed(() => (floorplan.value?.rooms || []).filter((room) => room.renderable && !room.isDemo).map((room) => {
@@ -90,6 +116,7 @@ watch([fit, () => props.compact], resetView, { immediate: true })
 const compactRobotPoint = computed(() => {
   const points = routePoints.value
   if (!points.length) return null
+  if (props.historical && hasStartPosition.value) return mapPoint(props.startPosition)
   if (props.historical) return {x:points.at(-1).x+20,y:points.at(-1).y+18}
   return points[Math.min(points.length-1,Math.max(0,Math.round((points.length-1)*props.routeProgress)))]
 })
@@ -177,7 +204,7 @@ const onPointerUp = (event) => {
           <polyline v-if="routePoints.length" pathLength="1" :points="routePoints.map((point) => `${point.x},${point.y}`).join(' ')" class="estimate-route" :class="{'compact-route':compact&&!historical}" :marker-mid="compact&&!historical?`url(#${arrowId})`:undefined" />
           <g v-if="compact && routePoints.length" class="compact-endpoint" :transform="`translate(${routePoints[0].x} ${routePoints[0].y})`"><circle r="9"/><text y="-16">{{translateLocation(source)}}</text></g>
           <g v-if="compact && routePoints.length" class="compact-endpoint is-destination" :transform="`translate(${routePoints.at(-1).x} ${routePoints.at(-1).y})`"><circle r="9"/><text v-if="historical" class="endpoint-state" y="5">{{historyStatus==='completed'?'✓':historyStatus==='cancelled'?'×':historyStatus==='failed'?'!':''}}</text><text y="-16">{{translateLocation(destination)}}</text></g>
-          <g v-if="compact && compactRobotPoint" class="robot-node" :style="{ '--robot-color':selectedTheme.main }" :transform="`translate(${compactRobotPoint.x} ${compactRobotPoint.y})`"><rect x="-10" y="-10" width="20" height="20" rx="6"/><text y="27">{{robotId}}</text></g>
+          <g v-if="compact && compactRobotPoint" class="robot-node" :style="{ '--robot-color':selectedTheme.main }" :transform="`translate(${compactRobotPoint.x} ${compactRobotPoint.y})`"><rect x="-10" y="-10" width="20" height="20" rx="6"/><text y="27">{{robotDisplayCode(robotId)}}</text></g>
           <g v-for="location in locations" :key="location.id" :data-waypoint="location.name" class="location-node" :class="{'is-readonly':!canSelect(location)}" :transform="`translate(${mapPoint(location).x} ${mapPoint(location).y})`" :role="canSelect(location)?'button':undefined" :tabindex="canSelect(location)?0:undefined" :aria-label="`${translateLocation(location.label)}${canSelect(location)?'':t('map.unavailableForDispatch')}`" @keydown.enter.prevent="chooseLocation(location)" @keydown.space.prevent="chooseLocation(location)" @click="$event.detail===0 && chooseLocation(location)">
             <circle class="station-hit" r="15"/><circle v-if="source===location.label || destination===location.label" class="station-halo" r="13"/>
             <circle :class="{ charger: location.isCharger, source: source===location.label, destination: destination===location.label }" r="6" />
@@ -194,7 +221,7 @@ const onPointerUp = (event) => {
         <template v-else><strong>選擇房間內的站點</strong><button v-for="choice in roomChoices" :key="choice.name" class="destination-button" @click="chooseLocation(choice)">{{translateLocation(choice.label)}}</button></template>
       </article>
       <div v-if="!compact" class="map-caption"><span class="demo-indicator">示範機器人資料</span><span v-if="floorError">{{floorError}}</span><span v-else>部分區域尚無完整邊界，僅顯示站點</span><strong v-if="routeUnavailable" role="status">目前起終點之間沒有可用路線</strong></div>
-      <div class="map-legend"><span><i class="source-dot"></i>{{t('map.source')}}</span><span><i class="destination-dot"></i>{{t('map.destination')}}</span><span><i class="robot-dot"></i>{{t('map.robot')}} {{historical?robotId:''}}</span></div>
+      <div class="map-legend"><span><i class="source-dot"></i>{{t('map.source')}}</span><span><i class="destination-dot"></i>{{t('map.destination')}}</span><span><i class="robot-dot"></i>{{t('map.robot')}} {{historical?robotDisplayCode(robotId):''}}</span></div>
     </div>
   </section>
 </template>
