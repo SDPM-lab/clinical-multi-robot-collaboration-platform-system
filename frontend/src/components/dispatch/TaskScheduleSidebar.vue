@@ -106,7 +106,7 @@ const taskTitle = (task) => `${robotName(task.robotId)} · ${translateTask(task.
           <article v-for="task in slot.tasks" :key="task.id" class="schedule-item" :data-priority="task.priority" :style="{ '--item-color': taskPriorityColor(task.priority) }" :title="taskTitle(task)" :aria-label="taskTitle(task)">
             <button v-if="editing && canDeleteTask(task)" class="schedule-delete" type="button" :aria-label="`${t('dispatch.deleteTask')} ${task.taskCode || task.id}`" :title="t('dispatch.deleteTask')" @click="emit('request-delete', task)"><X :size="13" /></button>
             <div class="schedule-card-top"><span>{{ task.taskCode || task.id }} · {{ robotName(assignedRobotId(task)) }}</span></div>
-            <span v-if="['assigned','running'].includes(String(task.status).toLowerCase())" class="assignment-status" :data-status="String(task.status).toLowerCase()">{{ t(String(task.status).toLowerCase() === 'assigned' ? 'dispatchUx.assignedWaiting' : 'status.running') }}</span>
+            <span v-if="['assigned','running'].includes(String(task.status).toLowerCase())" class="assignment-status" :data-status="String(task.status).toLowerCase()">{{ t(String(task.status).toLowerCase() === 'assigned' ? 'dispatchUx.assignedWaiting' : 'dispatchUx.assignedStarted') }}</span>
             <span v-else-if="awaitingDispatch(task)" class="assignment-status" data-status="delayed">{{ t('dispatchUx.delayedWaiting') }}</span>
             <h3>{{ translateTask(task.title) }}</h3>
             <p>{{ translateLocation(task.source) }} → {{ translateLocation(task.destination) }}</p>

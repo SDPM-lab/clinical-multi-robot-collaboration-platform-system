@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
-import { Activity, AlertCircle, ArrowRight, Ban, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Filter, RefreshCw, Search } from '@lucide/vue'
+import { ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Filter, RefreshCw, Search } from '@lucide/vue'
 import SharedLoading from '@/components/SharedLoading.vue'
 import HistorySummary from '@/components/history/HistorySummary.vue'
 import HospitalMiniMap from '@/components/dispatch/HospitalMiniMap.vue'
@@ -8,6 +8,7 @@ import { addDays, dayKey, eventsOnDay, filterHistory, historyRange, monthDays, p
 import { notificationStore } from '@/stores/notificationStore.js'
 import { localeTag, t, translateLocation, translateTask } from '@/i18n/index.js'
 import { robotDisplayCode } from '@/config/robotDisplayCode.js'
+import { dispatchWaypointLabels } from '@/config/dispatchDestinations.js'
 
 const today=dayKey(new Date())
 const selectedDate=ref(today)
@@ -25,18 +26,25 @@ const source=shallowRef(null)
 const loading=ref(true)
 const loadError=ref('')
 let loadGeneration=0
-const loadHistory=async()=>{
+// Background refreshes (silent) keep finished tasks appearing while the page is
+// open, without the loading state and without repeating the same error toast.
+const HISTORY_REFRESH_MS=5000
+let historyRefreshTimer
+const loadHistory=async({silent=false}={})=>{
+  if(silent&&loading.value)return
   const generation=++loadGeneration
-  loading.value=true
-  loadError.value=''
+  if(!silent){loading.value=true;loadError.value=''}
   try {
     const module=await import('@/data/scheduleHistorySource.js')
     const result=await module.createHistorySource()
-    if(generation===loadGeneration){source.value=result;lastUpdated.value=new Date()}
+    if(generation===loadGeneration){source.value=result;lastUpdated.value=new Date();loadError.value=''}
   } catch {
-    if(generation===loadGeneration){loadError.value='load-error';notificationStore.add({key:'history.loadError',type:'error'})}
+    if(generation===loadGeneration){
+      if(!silent||!loadError.value)notificationStore.add({key:'history.loadError',type:'error'})
+      loadError.value='load-error'
+    }
   } finally {
-    if(generation===loadGeneration)loading.value=false
+    if(generation===loadGeneration&&!silent)loading.value=false
   }
 }
 const events=computed(()=>source.value?.value.events||[])
@@ -121,35 +129,32 @@ const robotFilterLabel=robot=>{
   return `${code} · ${t(`history.robotTypes.${type}`)}`
 }
 const priorityOptions=['urgent','high','normal','low']
-const statusIcons={completed:Check,running:Activity,failed:AlertCircle,waiting:Clock,cancelled:Ban}
 
-const timelineKeys=['created','received','toSource','pickedUp','toDestination','completed']
-const stageProgress=event=>event.timelineProgress??({completed:6,running:4,waiting:1,failed:5,cancelled:2}[event.status]||6)
-const failedBeforeAssignment = event => event.backendRecord && event.status === 'failed' && !event.robotId && !event.startedAt
-const timeline=computed(()=>{
-  const event=selectedEvent.value
-  if(!event)return []
-  if(event.backendRecord){
-    return [
-      event.createdAt && {key:'created',state:'done',time:event.createdAt,note:''},
-      event.startedAt && {key:'started',state:'done',time:event.startedAt,note:event.startLocation},
-      event.finishedAt && {key:event.status,state:event.status==='completed'?'done':'terminal',time:event.finishedAt,note:event.status==='completed' ? event.endLocation : ''},
-    ].filter(Boolean)
-  }
-  const start=Date.parse(event.start),end=Date.parse(event.end),span=Math.max(1,end-start)
-  const fractions=[-.05,0,.18,.4,.57,1]
-  const notes=[event.startLocation,event.robotName,event.startLocation,event.startLocation,event.endLocation,event.endLocation]
-  const step=(key,index,state)=>({key,state,time:event.timeline?.[index]?.time||new Date(start+span*fractions[index]).toISOString(),note:event.timeline?.[index]?.note||notes[index]})
-  if(event.status==='completed')return timelineKeys.map((key,index)=>step(key,index,'done'))
-  const reached=Math.max(1,Math.min(5,stageProgress(event)))
-  if(event.status==='cancelled'||event.status==='failed'){
-    return [...timelineKeys.slice(0,reached).map((key,index)=>step(key,index,'done')),
-      {key:event.status,state:'terminal',time:event.end,note:event.timeline?.[reached-1]?.note||event.startLocation}]
-  }
-  return timelineKeys.slice(0,reached).map((key,index)=>step(key,index,index===reached-1?'current':'done'))
+// Stops along the drawn route: where the robot set off, source, up to three
+// named places passed on the way, destination. Filled in by the route map.
+const routeStopNames = ref({ start: null, stops: [] })
+watch(() => selectedEvent.value?.id, () => { routeStopNames.value = { start: null, stops: [] } })
+const routeSteps = computed(() => {
+  const { start, stops: names } = routeStopNames.value
+  const event = selectedEvent.value
+  if (!event || names.length < 2) return []
+  const source = names[0], destination = names.at(-1)
+  const via = [...new Set(names.slice(1, -1).filter(name => dispatchWaypointLabels[name]
+    && dispatchWaypointLabels[name] !== dispatchWaypointLabels[source]
+    && dispatchWaypointLabels[name] !== dispatchWaypointLabels[destination]))].slice(0, 3)
+  const done = event.status === 'completed'
+  const steps = [source, ...via, destination].map((name, index, all) => ({
+    key: `${index}-${name}`,
+    role: index === 0 ? 'source' : index === all.length - 1 ? 'destination' : 'via',
+    location: dispatchWaypointLabels[name] || name,
+    state: done || (index === 0 && event.startedAt) ? 'done' : 'pending',
+  }))
+  if (!start) return steps
+  // The start is the nearest graph point, often a corridor junction with no room name.
+  return [{ key: `start-${start}`, role: 'robotStart', location: dispatchWaypointLabels[start] || '', state: event.startedAt ? 'done' : 'pending' }, ...steps]
 })
-onMounted(()=>{loadHistory();document.addEventListener('pointerdown',closeCalendarOnOutside)})
-onBeforeUnmount(()=>{loadGeneration++;document.removeEventListener('pointerdown',closeCalendarOnOutside)})
+onMounted(()=>{loadHistory();historyRefreshTimer=window.setInterval(()=>loadHistory({silent:true}),HISTORY_REFRESH_MS);document.addEventListener('pointerdown',closeCalendarOnOutside)})
+onBeforeUnmount(()=>{clearInterval(historyRefreshTimer);loadGeneration++;document.removeEventListener('pointerdown',closeCalendarOnOutside)})
 </script>
 
 <template>
@@ -191,7 +196,7 @@ onBeforeUnmount(()=>{loadGeneration++;document.removeEventListener('pointerdown'
               </div>
               <button type="button" :aria-label="t('common.next')" @click="moveDate(1)"><ChevronRight :size="17"/></button>
             </div>
-            <button type="button" class="history-refresh" :disabled="loading" :aria-label="t('historyUx.refresh')" :title="t('historyUx.refresh')" @click="loadHistory"><RefreshCw :size="16"/></button>
+            <button type="button" class="history-refresh" :disabled="loading" :aria-label="t('historyUx.refresh')" :title="t('historyUx.refresh')" @click="loadHistory()"><RefreshCw :size="16"/></button>
             <nav class="view-switch" :aria-label="t('history.timeMode')"><button v-for="mode in ['daily','weekly','monthly']" :key="mode" type="button" :aria-pressed="view===mode" @click="selectMode(mode)">{{t(`history.${mode}`)}}</button></nav>
           </div>
         </header>
@@ -200,9 +205,9 @@ onBeforeUnmount(()=>{loadGeneration++;document.removeEventListener('pointerdown'
           <small v-if="lastUpdated">{{ t('historyUx.updated', { time: time(lastUpdated) }) }}</small>
         </div>
         <p v-if="source?.value.robotLookupFailed" class="history-notice" role="status">{{ t('historyUx.robotLookupFailed') }}</p>
-        <p v-if="error && events.length" class="history-notice is-error" role="alert">{{ error }} <button type="button" :disabled="loading" @click="loadHistory">{{ t('common.retry') }}</button></p>
+        <p v-if="error && events.length" class="history-notice is-error" role="alert">{{ error }} <button type="button" :disabled="loading" @click="loadHistory()">{{ t('common.retry') }}</button></p>
         <div class="list-content" :aria-busy="loading">
-          <SharedLoading :loading="loading && !events.length" :detail="t('common.loading')" :error="!events.length ? error : ''" :error-title="t('history.title')"><template #error-action><button type="button" @click="loadHistory">{{t('common.retry')}}</button></template></SharedLoading>
+          <SharedLoading :loading="loading && !events.length" :detail="t('common.loading')" :error="!events.length ? error : ''" :error-title="t('history.title')"><template #error-action><button type="button" @click="loadHistory()">{{t('common.retry')}}</button></template></SharedLoading>
           <div v-if="!loading&&!error&&!inRange.length" class="history-empty" role="status"><CalendarDays :size="27"/><strong>{{t(hasFilters ? 'historyUx.noMatches' : 'historyUx.noRecords')}}</strong><p>{{t(hasFilters ? 'historyUx.noMatchesHint' : 'historyUx.noRecordsHint')}}</p><button v-if="hasFilters" type="button" @click="resetFilters">{{t('historyUx.resetFilters')}}</button></div>
           <div v-if="inRange.length && (!error || events.length)" class="history-column-head"><span>{{t('history.name')}}</span><span>{{t('history.actualTime')}}</span><span>{{t('history.delay')}}</span><span>{{t('history.robot')}}</span><span>{{t('history.source')}} → {{t('history.destination')}}</span><span class="priority-heading">{{t('history.priority')}}</span><span>{{t('history.status')}}</span><span>{{t('history.duration')}}</span></div>
           <div v-if="inRange.length && (!error || events.length)" class="history-list-scroll themed-scroll">
@@ -230,11 +235,7 @@ onBeforeUnmount(()=>{loadGeneration++;document.removeEventListener('pointerdown'
         <h2>{{t('history.details')}} <span v-if="selectedEvent">· {{selectedEvent.taskId}}</span></h2>
         <dl v-if="selectedEvent" class="task-record">
           <div><dt>{{t('history.robot')}}</dt><dd>{{selectedEvent.robotId?robotDisplayCode(selectedEvent.robotId):t('dispatch.unassigned')}}</dd></div>
-          <div><dt>{{t('map.source')}}</dt><dd>{{translateLocation(selectedEvent.startLocation)}}</dd></div>
-          <div><dt>{{t('map.destination')}}</dt><dd>{{translateLocation(selectedEvent.endLocation)}}</dd></div>
-          <div><dt>{{t('history.status')}}</dt><dd>{{failedBeforeAssignment(selectedEvent) ? t('historyUx.failedBeforeAssignment') : t(`status.${selectedEvent.status}`)}}</dd></div>
           <div><dt>{{t('history.note')}}</dt><dd>{{selectedEvent.note?.trim()||t('robotStatus.noValue')}}</dd></div>
-          <div><dt>{{t('history.requiredCapabilities')}}</dt><dd class="capability-list"><template v-if="selectedEvent.requiredCapabilities?.length"><span v-for="capability in selectedEvent.requiredCapabilities" :key="capability">{{t(`dispatchForm.capabilities.${capability}`)}}</span></template><template v-else>{{t('robotStatus.noValue')}}</template></dd></div>
           <div><dt>{{t('history.createdAt')}}</dt><dd>{{createdAt(selectedEvent.createdAt)}}</dd></div>
           <div><dt>{{t('history.scheduledAt')}}</dt><dd>{{createdAt(selectedEvent.scheduledAt)}}</dd></div>
         </dl>
@@ -244,10 +245,12 @@ onBeforeUnmount(()=>{loadGeneration++;document.removeEventListener('pointerdown'
         <div class="detail-scroll">
         <template v-if="selectedEvent">
           <header class="detail-header"><h2>{{t('history.routeHeader')}} <span>· {{selectedEvent.taskId}}</span></h2><span class="floor-label">1F</span></header>
-          <div class="route-map"><HospitalMiniMap :key="selectedEvent.id" :robots="[]" :robot-id="selectedEvent.robotId" :source="selectedEvent.startLocation" :destination="selectedEvent.endLocation" :route-coordinates="selectedEvent.routeCoordinates||[]" :route-progress="1" :history-status="selectedEvent.status" compact historical read-only /></div>
+          <div class="route-map"><HospitalMiniMap :key="selectedEvent.id" :robots="[]" :robot-id="selectedEvent.robotId" :source="selectedEvent.startLocation" :destination="selectedEvent.endLocation" :source-waypoint="selectedEvent.sourceWaypoint||''" :destination-waypoint="selectedEvent.destinationWaypoint||''" :start-position="selectedEvent.startPosition||null" @route-stops="routeStopNames = $event" :route-coordinates="selectedEvent.routeCoordinates||[]" :route-progress="1" :history-status="selectedEvent.status" compact historical read-only /></div>
           <p class="history-route-hint">{{t('historyUx.routeHint')}}</p>
-          <div class="detail-section-heading"><h3>{{t('history.timeline')}}</h3></div>
-          <ol class="task-timeline" :data-status="selectedEvent.status"><li v-for="step in timeline" :key="step.key" :data-state="step.state"><span class="timeline-marker"><Check v-if="step.state==='done'" :size="12"/><component v-else-if="step.state==='terminal'" :is="statusIcons[selectedEvent.status]" :size="12"/></span><div><strong>{{t(`stages.${step.key}`)}}</strong><small>{{translateLocation(step.note)}}</small></div><time :title="createdAt(step.time)">{{time(step.time)}}</time></li></ol>
+          <template v-if="routeSteps.length">
+            <div class="detail-section-heading"><h3>{{t('historyUx.routeStops')}}</h3></div>
+            <ol class="task-timeline task-route-steps"><li v-for="step in routeSteps" :key="step.key" :data-state="step.state"><span class="timeline-marker"><Check v-if="step.state==='done'" :size="12"/></span><div><strong>{{step.role==='robotStart' ? t('historyUx.robotStart') : t(`dashboard.${step.role}`)}}</strong><small v-if="step.location">{{translateLocation(step.location)}}</small></div></li></ol>
+          </template>
         </template>
         <div v-else class="detail-empty"><CalendarDays :size="26"/><strong>{{t('common.noData')}}</strong><p>{{t('common.noDataHint')}}</p></div>
         </div>

@@ -22,7 +22,7 @@ onMounted(restart)
 const trendIcon=computed(()=>props.trend>0?ArrowUp:props.trend<0?ArrowDown:ArrowRight)
 const trendTone=computed(()=>{
   if (props.trend === 0) return 'flat'
-  const improvement = props.status === 'delayed' ? props.trend < 0 : props.trend > 0
+  const improvement = ['delayed', 'failed'].includes(props.status) ? props.trend < 0 : props.trend > 0
   return improvement ? 'good' : 'bad'
 })
 const trendAmount=computed(()=>`${props.trend>0?'+':''}${props.trend}`)

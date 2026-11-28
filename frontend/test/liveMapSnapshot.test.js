@@ -1,5 +1,5 @@
-import { expect,it } from 'vitest'
-import { adaptLiveMapSnapshot,orderLiveMapRobots,buildLiveMapRoutes,buildLiveMapLocationDetails,withPreviewPositions,placeSimulatedRobotsAtRouteStart } from '@/data/liveMapSnapshot.js'
+import { describe,expect,it } from 'vitest'
+import { adaptLiveMapSnapshot,orderLiveMapRobots,buildLiveMapRoutes,buildLiveMapLocationDetails,withPreviewPositions,placeSimulatedRobotsAtRouteStart,currentRobotTasks,sortActiveTasks,trackSourceArrivals } from '@/data/liveMapSnapshot.js'
 const snapshot={robots:[{id:'robot-a',name:'機器人 A',levelName:'L1',status:'已指派待執行',hasTelemetry:true,x:0,y:0,yaw:0,battery:80},{id:'robot-b',name:'機器人 B',hasTelemetry:false,status:'離線',levelName:'',battery:0}]}
 it('keeps canonical robot and task IDs and does not turn assignment into running',()=>{
  const result=adaptLiveMapSnapshot(snapshot,[{id:'uuid',taskCode:'T0008',taskType:'medication_delivery',source:'pharmacy',destination:'lab',status:'assigned',assignedRobot:'robot-a',scheduledAt:'2026-11-08T10:00:00+08:00',priority:'normal'}])
@@ -54,4 +54,60 @@ it('orders working and assigned robots before idle robots without mutating the r
  ]
  expect(orderLiveMapRobots(robots).map(robot => robot.id)).toEqual(['W02','W01','W03','C01','C02'])
  expect(robots.map(robot => robot.id)).toEqual(['C01','W01','C02','W02','W03'])
+})
+
+describe('routes from the robot to the source and on to the destination', () => {
+  // v0 - v1(source) - v2 - v3(destination), one metre apart.
+  const data={vertices:[0,1,2,3].map(i=>({id:`v${i}`,x:i,y:0})),namedWaypoints:[{id:'v1',name:'pharmacy',x:1,y:0},{id:'v3',name:'ward_a',x:3,y:0}],
+    lanes:[{from:'v0',to:'v1'},{from:'v1',to:'v2'},{from:'v2',to:'v3'}]}
+  const task={id:'t1',robotId:'r1',source:'pharmacy',backendDestination:'ward_a',status:'executing',priority:'normal'}
+  const robotAt=x=>({id:'r1',hasPose:true,x,y:0})
+
+  it('prepends the leg from the robot to the source until the robot reaches it', () => {
+    const reached=new Set()
+    const robots=[robotAt(0)]
+    trackSourceArrivals(reached,data,[task],[robotAt(-3)])
+    expect(buildLiveMapRoutes(data,[task],robots,reached)[0]).toMatchObject({vertexIds:['v0','v1','v2','v3'],approachVertexCount:1,sourceReached:false})
+    trackSourceArrivals(reached,data,[task],[robotAt(1)])
+    trackSourceArrivals(reached,data,[task],[robotAt(0)])
+    expect(buildLiveMapRoutes(data,[task],robots,reached)[0]).toMatchObject({vertexIds:['v1','v2','v3'],approachVertexCount:0,sourceReached:true})
+  })
+
+  it('routes only tasks being carried out by robots that are online', () => {
+    const queued={...task,id:'q1',status:'assigned',priority:'high'}
+    expect(currentRobotTasks([queued]).map(t=>t.id)).toEqual([])
+    expect(currentRobotTasks([queued,task]).map(t=>t.id)).toEqual(['t1'])
+    const urgent={...task,id:'u1',robotId:'r2',priority:'emergency'}
+    expect(currentRobotTasks([task,urgent]).map(t=>t.id)).toEqual(['u1','t1'])
+    expect(currentRobotTasks([task,urgent],[{id:'r2',state:'offline'}]).map(t=>t.id)).toEqual(['t1'])
+    expect(currentRobotTasks([{...urgent,isSimulated:true}],[{id:'r2',state:'offline'}]).map(t=>t.id)).toEqual(['u1'])
+    expect(sortActiveTasks([{...queued,robotId:'r3'},task]).map(t=>t.id)).toEqual(['t1','q1'])
+  })
+
+  it('uses the live Nav2 path, then follows the graph from where it ends, never jumping across', () => {
+    const live=(plan,reached=new Set())=>buildLiveMapRoutes(data,[task],[{...robotAt(0),plannedPath:plan}],reached)[0].livePoints
+    // Nav2 only covers the next leg and stops short of the source: carry on from
+    // its end through the source to the destination instead of jumping to the source.
+    expect(live([[-0.5,0.2],[0,0.1]])).toEqual([{x:-0.5,y:0.2},{x:0,y:0.1},{x:0,y:0},{x:1,y:0},{x:2,y:0},{x:3,y:0}])
+    // Its path ends at the source.
+    expect(live([[0,0],[0.5,0.4],[1,0]])).toEqual([{x:0,y:0},{x:0.5,y:0.4},{x:1,y:0},{x:1,y:0},{x:2,y:0},{x:3,y:0}])
+    // Source reached: from its end straight on to the destination only.
+    expect(live([[1,0],[1.6,0.2]],new Set(['t1']))).toEqual([{x:1,y:0},{x:1.6,y:0.2},{x:2,y:0},{x:3,y:0}])
+    // A path ending off the graph is drawn on its own, not joined by a straight line.
+    expect(live([[0,0],[0,3]])).toEqual([{x:0,y:0},{x:0,y:3}])
+    // No live path: the reference route is used.
+    expect(buildLiveMapRoutes(data,[task],[robotAt(0)])[0].livePoints).toBeNull()
+    // Consecutive points never jump further than one graph lane.
+    const points=live([[-0.5,0.2],[0,0.1]])
+    expect(Math.max(...points.slice(1).map((p,i)=>Math.hypot(p.x-points[i].x,p.y-points[i].y)))).toBeLessThanOrEqual(1)
+  })
+
+  it('turns robots offline when their telemetry goes stale or ROS disconnects', () => {
+    const now=Date.parse('2026-11-29T03:40:00Z')
+    const robot={id:'r1',levelName:'L1',status:'待命',hasTelemetry:true,x:0,y:0,yaw:0,battery:90}
+    const at=seconds=>({...robot,lastUpdate:new Date(now-seconds*1000).toISOString()})
+    expect(adaptLiveMapSnapshot({robots:[at(5)],connection:{status:'connected'}},[],now).robots[0]).toMatchObject({state:'idle',battery:90})
+    expect(adaptLiveMapSnapshot({robots:[at(30)],connection:{status:'connected'}},[],now).robots[0]).toMatchObject({state:'offline',battery:null,hasPose:true})
+    expect(adaptLiveMapSnapshot({robots:[at(1)],connection:{status:'disconnected'}},[],now).robots[0]).toMatchObject({state:'offline'})
+  })
 })

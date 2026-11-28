@@ -58,7 +58,9 @@ describe('RMF navigation data', () => {
     expect(route.vertexIds.map((id) => navigation.vertices.find((vertex) => vertex.id === id).name)).toEqual(['consult_2_2', 'consult_2_1', 'consult_2_junction', 'nurse_station_junction', 'consult_3_junction', 'ward_b_junction', 'left_top_junction', 'lab_junction', 'lab'])
     expect(route.colors.main).toBe(0xfbe251)
     expect(robotVisualThemes.R02.main).toBe('#FBE251')
-    expect(robotVisualThemes.R03.main).toBe('#77746D')
+    expect(robotVisualThemes.R03.main).toBe('#8AAE48')
+    // Grey marks offline robots, so no robot may use it as its own colour.
+    expect(Object.values(robotVisualThemes).map((theme) => theme.main)).not.toContain('#77746D')
     expect(robotVisualThemes.R01.main).toBe('#FB9966')
     expect(semanticColors.success).toBe('#77746D')
     expect(semanticColors.destination).toBe('#FB9966')
@@ -208,7 +210,7 @@ describe('RMF navigation data', () => {
       id: 'T006', robotId: 'R03', title: '前往充電', source: 'Ward A', destination: 'Charging Station A',
       priority: 'normal', startTime: '16:00:00', status: 'executing', direction: 'outbound',
     }])[0]
-    expect(chargingRoute.colors.main).toBe(0x77746d)
+    expect(chargingRoute.colors.main).toBe(0x8aae48)
     layer.dispose()
   })
 
@@ -297,5 +299,26 @@ it('animates only simulated preview robots and keeps progress through polling',(
   const actualPosition=controller.wrapper.position.clone()
   layer.update(1)
   expect(controller.wrapper.position.equals(actualPosition)).toBe(true)
+ } finally { layer.dispose();load.mockRestore() }
+})
+
+it('draws the live Nav2 path and redraws it without rebuilding robots or replaying the reveal',()=>{
+ const load=vi.spyOn(RobotRouteController.prototype,'load').mockResolvedValue()
+ const layer=new RmfNavigationLayer({data:navigation,parent:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),routes:[],showRobotModels:true})
+ try {
+  layer.setLiveRobots([{id:'r1',hasPose:true,x:1,y:-5,yaw:0,state:'busy'}])
+  const robot=layer.robotControllers.get('r1')
+  const route=points=>({id:'T1',taskId:'T1',robotId:'r1',vertexIds:[],progress:0,livePoints:points})
+  layer.setRoutes([route([{x:1,y:-5},{x:3,y:-5},{x:3,y:-8}])],{keepRobots:true})
+  expect(layer.robotControllers.get('r1')).toBe(robot)
+  expect(layer.routeEntries[0].points).toHaveLength(3)
+  expect(layer.routeEntries[0].entranceAge).toBe(0)
+  // Nav2 replans around another robot: a different path for the same task.
+  layer.setRoutes([route([{x:1,y:-5},{x:2,y:-6},{x:3,y:-6},{x:3,y:-8}])],{keepRobots:true})
+  expect(layer.robotControllers.get('r1')).toBe(robot)
+  expect(layer.routeEntries[0].points).toHaveLength(4)
+  expect(layer.routeEntries[0].entranceAge).toBe(3.2)
+  expect(layer.getRobotMotion('r1').route).toBe(layer.routeEntries[0].points)
+  expect(load).toHaveBeenCalledTimes(1)
  } finally { layer.dispose();load.mockRestore() }
 })

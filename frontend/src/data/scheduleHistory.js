@@ -98,6 +98,10 @@ export function adaptBackendHistoryTasks(tasks, robots = []) {
    taskType: task.taskType, robotId, robotName,
    startLocation: dispatchWaypointLabels[task.source] || task.source,
    endLocation: dispatchWaypointLabels[task.destination] || task.destination,
+   // Graph waypoint names, so the route map can find the exact waypoints.
+   sourceWaypoint: task.source, destinationWaypoint: task.destination,
+   // Where the robot set off from (RMF metres), recorded by the backend at start.
+   startPosition: Number.isFinite(task.startX) && Number.isFinite(task.startY) ? { x: task.startX, y: task.startY } : null,
    status, priority: String(task.priority).toLowerCase() === 'emergency' ? 'urgent' : String(task.priority).toLowerCase(),
    scheduledAt, startedAt, finishedAt, createdAt,
    // start/end are only range-selection anchors; actual times above remain nullable.

@@ -28,7 +28,7 @@ describe('overview connectivity', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
     vi.spyOn(taskApi, 'getRobotSnapshot').mockResolvedValue({
       connection: { status: 'connected' },
-      robots: [{ hasTelemetry: true, status: '待命' }, { hasTelemetry: false, status: '離線' }],
+      robots: [{ hasTelemetry: true, status: '待命', lastUpdate: new Date().toISOString() }, { hasTelemetry: false, status: '離線' }],
     })
     vi.spyOn(taskApi, 'getTaskRecords').mockRejectedValue(new Error('Tasks unavailable'))
     const w = mount(ClinicOverviewView, { global: { stubs: { ClinicOverviewScene: true } } })
@@ -54,4 +54,15 @@ describe('overview connectivity', () => {
     expect(w.text()).toContain('未提供')
     w.unmount(); window.matchMedia = previous
   })
+})
+
+it('colours the robot connection count by how many robots are online', async () => {
+  const robots = states => states.map(connectionState => ({ connectionState }))
+  const w = mount(RobotConnectionPanel, { props: { robots: robots(['connected', 'connected']) } })
+  expect(w.get('.connectivity-panel').attributes('data-level')).toBe('all')
+  await w.setProps({ robots: robots(['connected', 'disconnected']) })
+  expect(w.get('.connectivity-panel').attributes('data-level')).toBe('partial')
+  await w.setProps({ robots: robots(['disconnected', 'disconnected']) })
+  expect(w.get('.connectivity-panel').attributes('data-level')).toBe('none')
+  w.unmount()
 })
