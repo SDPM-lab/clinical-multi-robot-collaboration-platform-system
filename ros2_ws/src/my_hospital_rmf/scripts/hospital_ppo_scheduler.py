@@ -124,6 +124,14 @@ FLEET_TOPIC = "/fleet_states"
 
 PPO_ASSIGNMENT_TOPIC = "/hospital_ppo_assignment"
 
+# Progress of hospital tasks, keyed by the backend task_id. RMF reports tasks
+# under its own task ids, which the backend cannot match, so the scheduler
+# reports them here. State codes follow rmf_task_msgs/TaskSummary:
+# 1 = active (left for the source), 2 = completed.
+HOSPITAL_TASK_STATUS_TOPIC = "/hospital_task_status"
+TASK_STATE_ACTIVE = 1
+TASK_STATE_COMPLETED = 2
+
 RMF_TASK_API_TOPIC = "/task_api_requests"
 RMF_FLEET_NAME = "hospital_fleet"
 
@@ -505,6 +513,14 @@ class HospitalPpoScheduler(Node):
             self.create_publisher(
                 String,
                 PPO_ASSIGNMENT_TOPIC,
+                10,
+            )
+        )
+
+        self.task_status_publisher = (
+            self.create_publisher(
+                String,
+                HOSPITAL_TASK_STATUS_TOPIC,
                 10,
             )
         )
@@ -1288,6 +1304,40 @@ class HospitalPpoScheduler(Node):
         )
 
 
+    def _publish_task_status(
+        self,
+        *,
+        task_id: str,
+        state: int,
+        rmf_robot_name: str,
+        source_reached: bool,
+    ) -> None:
+
+        msg = String()
+
+        msg.data = json.dumps(
+            {
+                "task_id": task_id,
+                "state": state,
+                "robot_name": rmf_robot_name,
+                "source_reached": source_reached,
+            },
+            separators=(",", ":"),
+        )
+
+        self.task_status_publisher.publish(
+            msg
+        )
+
+        self.get_logger().info(
+            "[TASK_STATUS_PUBLISHED] "
+            f"task={task_id}, "
+            f"state={state}, "
+            f"robot={rmf_robot_name}, "
+            f"source_reached={source_reached}"
+        )
+
+
     # ========================================================
     # Incoming task
     # ========================================================
@@ -1357,6 +1407,14 @@ class HospitalPpoScheduler(Node):
             f"task={task.task_id}, "
             f"robot={rmf_robot_name}, "
             f"request_id={request_id}"
+        )
+
+        # The robot now leaves its current position for the source.
+        self._publish_task_status(
+            task_id=task.task_id,
+            state=TASK_STATE_ACTIVE,
+            rmf_robot_name=rmf_robot_name,
+            source_reached=False,
         )
 
 
@@ -1844,6 +1902,13 @@ class HospitalPpoScheduler(Node):
                 f"source={destination}"
             )
 
+            self._publish_task_status(
+                task_id=task.task_id,
+                state=TASK_STATE_ACTIVE,
+                rmf_robot_name=rmf_robot_name,
+                source_reached=True,
+            )
+
             return
 
         if destination != task.destination:
@@ -1879,6 +1944,13 @@ class HospitalPpoScheduler(Node):
             f"task={task.task_id}, "
             f"robot={rmf_robot_name}, "
             f"destination={destination}"
+        )
+
+        self._publish_task_status(
+            task_id=task.task_id,
+            state=TASK_STATE_COMPLETED,
+            rmf_robot_name=rmf_robot_name,
+            source_reached=True,
         )
 
         self._start_next_or_charge(
