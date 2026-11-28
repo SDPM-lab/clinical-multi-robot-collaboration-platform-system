@@ -2,11 +2,15 @@
 set -eo pipefail
 
 project_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+source "$project_dir/scripts/use-system-python.sh"
 hospital_dir=${HOSPITAL_WORKSPACE_ROOT:-"$project_dir"}
 if [[ -z "$hospital_dir" || ! -r "$hospital_dir/ros2_ws/install/setup.bash" ]]; then
     echo 'Set HOSPITAL_WORKSPACE_ROOT to the built backend project directory.' >&2
     exit 1
 fi
+
+# Only one simulation may own ports 9090/9091/5050/22013; clear any earlier run first.
+bash "$project_dir/scripts/stop-hospital-stack.sh"
 
 cd "$hospital_dir"
 source /opt/ros/jazzy/setup.bash
