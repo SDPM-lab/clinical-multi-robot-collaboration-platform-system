@@ -143,6 +143,62 @@ public class RosTaskStatusTests
         Assert.Equal(expectedRobot, task.AssignedRobot);
     }
 
+    [Fact]
+    public async Task SchedulerTaskStatusMarksTaskRunningThenCompleted()
+    {
+        using var provider = CreateProvider();
+        using var scope = provider.CreateScope();
+        var tasks = scope.ServiceProvider.GetRequiredService<ITaskService>();
+        var task = await tasks.CreateTaskAsync(new() { ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
+        task.Dispatched = true;
+        using var bridge = new RosBridgeTestService(NullLogger<RosBridgeTestService>.Instance,
+            new ConfigurationBuilder().Build(), provider.GetRequiredService<RobotStateStore>(), provider.GetRequiredService<IServiceScopeFactory>());
+        string Status(int state, bool sourceReached) => JsonSerializer.Serialize(new
+        {
+            op = "publish", topic = "/hospital_task_status",
+            msg = new { data = JsonSerializer.Serialize(new { task_id = task.Id, state, robot_name = "hospital_robot_3", source_reached = sourceReached }) },
+        });
+
+        var robots = provider.GetRequiredService<RobotStateStore>();
+        robots.Update("hospital_robot_3", new RobotDto { Id = "robot-hospital_robot_3", X = 4.5, Y = -7.25, LevelName = "L1" });
+        await bridge.ProcessMessageAsync(Status(1, false));
+        Assert.Equal(RobotTaskStatus.Running, task.Status);
+        Assert.Equal("robot-hospital_robot_3", task.AssignedRobot);
+        Assert.NotNull(task.StartedAt);
+        Assert.Equal((4.5, -7.25), (task.StartX, task.StartY)); // where the robot set off from
+        var started = task.StartedAt;
+        robots.Update("hospital_robot_3", new RobotDto { Id = "robot-hospital_robot_3", X = 9, Y = 9, LevelName = "L1" });
+        await bridge.ProcessMessageAsync(Status(1, true));
+        Assert.Equal((4.5, -7.25), (task.StartX, task.StartY)); // not overwritten later
+        Assert.Equal(RobotTaskStatus.Running, task.Status);
+        Assert.Equal(started, task.StartedAt);
+        await bridge.ProcessMessageAsync(Status(2, true));
+        Assert.Equal(RobotTaskStatus.Completed, task.Status);
+        Assert.NotNull(task.FinishedAt);
+    }
+
+    [Fact]
+    public async Task Nav2PlanIsAttachedToItsRobotThinnedWithBothEndsKept()
+    {
+        using var provider = CreateProvider();
+        var robots = provider.GetRequiredService<RobotStateStore>();
+        robots.Update("hospital_robot_3", new RobotDto { Id = "robot-hospital_robot_3", X = 0, Y = 0, LevelName = "L1" });
+        using var bridge = new RosBridgeTestService(NullLogger<RosBridgeTestService>.Instance,
+            new ConfigurationBuilder().Build(), robots, provider.GetRequiredService<IServiceScopeFactory>());
+        var poses = Enumerable.Range(0, 200).Select(i => new { pose = new { position = new { x = i * 0.1, y = -2.0, z = 0.0 } } });
+        await bridge.ProcessMessageAsync(JsonSerializer.Serialize(new { op = "publish", topic = "/hospital_robot_3/plan", msg = new { header = new { frame_id = "map" }, poses } }));
+
+        var path = robots.GetAll().Single(robot => robot.Id == "robot-hospital_robot_3").PlannedPath;
+        Assert.NotNull(path);
+        Assert.Equal(60, path!.Length);
+        Assert.Equal(new[] { 0.0, -2.0 }, path[0]);
+        Assert.Equal(new[] { 19.9, -2.0 }, path[^1]);
+        Assert.Null(robots.GetAll().Single(robot => robot.Id == "robot-a").PlannedPath);
+
+        await bridge.ProcessMessageAsync(JsonSerializer.Serialize(new { op = "publish", topic = "/hospital_robot_3/plan", msg = new { poses = Array.Empty<object>() } }));
+        Assert.Null(robots.GetAll().Single(robot => robot.Id == "robot-hospital_robot_3").PlannedPath);
+    }
+
     private static string Summary(string id, int state, DateTimeOffset start, DateTimeOffset finish)
         => JsonSerializer.Serialize(new { op = "publish", topic = "/task_summaries", msg = new {
             task_id = id, state, robot_name = "hospital_robot_1",

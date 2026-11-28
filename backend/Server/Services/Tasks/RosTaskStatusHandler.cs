@@ -35,7 +35,18 @@ public sealed class RosTaskStatusHandler(ITaskService taskService, RobotStateSto
             ? robot.GetString() : null;
         var robotId = string.IsNullOrWhiteSpace(rosName) ? null : robots.GetMapping(rosName)?.Id;
         if (!await taskService.UpdateTaskStatusAsync(taskId, status.Value, startedAt, finishedAt, robotId))
+        {
             logger.LogWarning("Ignored ROS task report: unknown task or invalid transition. TaskId={TaskId}, State={State}", taskId, code);
+            return;
+        }
+        // 第一次回報開始時，記下機器人當下位置，作為這次任務路線的起點。
+        if (status == RobotTaskStatus.Running && robotId is not null &&
+            await taskService.GetTaskByIdAsync(taskId) is { StartX: null } task &&
+            robots.GetAll().FirstOrDefault(robot => robot.Id == robotId && robot.HasTelemetry) is { } pose)
+        {
+            task.StartX = pose.X;
+            task.StartY = pose.Y;
+        }
     }
 
     public async Task HandleDispatchAsync(JsonElement message)
