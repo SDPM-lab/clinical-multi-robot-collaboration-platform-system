@@ -1,24 +1,24 @@
-# Lightweight G1 模擬
+# G1 模擬啟動與歷史 Lightweight 驗收
 
-醫院模擬預設採用 Lightweight G1。從原始 Gazebo URDF 展開後，在記憶體固定上身關節，只保留左右輪的動態關節與控制介面。原始模型保留，`robot_model:=full` 使用原本的模型展開路徑。七台藥送、運送與導航仍使用同一個 PPO、RMF、控制器與 Nav2 配置。
+目前醫院模擬使用原始 Full G1。六號車同路線 A/B 測試中，Full 完成五段，Lightweight 在第四段發生定位偏移與規劃失敗。Lightweight 已退出目前的啟動流程。以下保留歷史測試結果。
 
 ## 啟動
 
 在這個 backend 工作樹的根目錄執行。已建置 ROS overlay，現有 Xvfb 與 x11vnc 繼續使用 :99。需有可執行的 .venv_rl/bin/python 和 VirtualGL。腳本優先讀本地解包路徑 .local/virtualgl，再找 PATH 上的 vglrun。亦可用 VGL_ROOT 指定已有解包路徑。
 
 ```bash
-cd ~/clinical-multi-robot-collaboration-platform-system/.worktrees/backend-lightweight
+cd ~/clinical-multi-robot-collaboration-platform-system
 bash scripts/start-hospital-vnc.sh
 ```
 
-腳本自動載入 ROS、DDS XML，啟動七台及排程整合，等待 Gazebo Server 就緒後開全螢幕 VirtualGL GUI。看到 Hospital PPO Scheduler ready 才送任務。使用其他 ROS domain 時，外部 ROS tools 需用相同值。Gazebo 客戶端使用腳本印出的 GZ_PARTITION。
+腳本自動載入 ROS、DDS XML，啟動七台 Full G1 及排程整合，等待 Gazebo Server 就緒後開全螢幕 VirtualGL GUI。看到 Hospital PPO Scheduler ready 才送任務。使用其他 ROS domain 時，外部 ROS tools 需用相同值。Gazebo 客戶端使用腳本印出的 GZ_PARTITION。
 
 ```bash
 bash scripts/start-hospital-vnc.sh robot_model:=full
-HOSPITAL_ROBOTS=1 bash scripts/start-hospital-vnc.sh robot_model:=lightweight
+HOSPITAL_ROBOTS=1 bash scripts/start-hospital-vnc.sh
 ```
 
-第一條暫時選 Full，第二條啟動一台 Lightweight。都由同一個前景程序管理，Ctrl+C 會結束該輪啟動的 server 與 GUI。
+第一條明確指定 Full，第二條啟動一台 Full。都由同一個前景程序管理，Ctrl+C 會結束該輪啟動的 server 與 GUI。
 
 只開 server 時，下列命令可沿用原 ROS launch 入口：
 
@@ -37,14 +37,14 @@ Gazebo Server 預設採 Ogre 2 EGL。Fleet Manager、PPO 與前後端的整合�
 
 原始 Full 與 Lightweight 的動態 joints 為 32／2，兩者 45 visual、33 collision、95.2575544743 kg，模型局部重心為 (0.01907419, −0.00427514, 0.23623944) m。SDF 轉換後在相同座標系合成慣性，最大絕對差 3.6e−15 kg·m²。原始 URDF 的 visual、collision、inertial、sensor、plugin 元素逐一比較一致。保留原始輪和控制參數。
 
-日常回復到原模型用 robot_model:=full。要回復整個整合，在 backend 工作樹對 Lightweight 整合提交執行 git revert。整合前基準為 2706c50。使用 git show 檢查整合差異。
+目前保留原始 Full 模型。先前 Lightweight 整合提交為 0947b11，可用 git show 查看歷史差異。
 
 ## 隔離前後端驗收
 
 在 backend 工作樹各開一個終端。保持正在使用的正式網站與任務程序，使用 5102／5174 及獨立帳號目錄。
 
 ```bash
-cd ~/clinical-multi-robot-collaboration-platform-system/.worktrees/backend-lightweight/backend
+cd ~/clinical-multi-robot-collaboration-platform-system/backend
 ASPNETCORE_ENVIRONMENT=Development \
 Auth__DataDirectory=/tmp/medisync-lightweight-auth \
 TaskDispatch__DevelopmentSimulation__Enabled=false \
@@ -54,7 +54,7 @@ dotnet run --no-launch-profile --project Server -- --urls http://localhost:5102
 ```
 
 ```bash
-cd ~/clinical-multi-robot-collaboration-platform-system/.worktrees/backend-lightweight/frontend
+cd ~/clinical-multi-robot-collaboration-platform-system/frontend
 VITE_API_BASE_URL=http://localhost:5102 npm run dev -- --host localhost --port 5174 --strictPort
 ```
 
