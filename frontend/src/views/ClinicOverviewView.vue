@@ -15,6 +15,7 @@ import { dashboardSnapshot } from '@/data/dashboardSnapshot.js'
 import { hourlyObservedBatteryHistory, readObservedBatteryHistory, saveObservedBatteryHistory } from '@/data/dashboardBatteryHistory.js'
 import { taskApi } from '@/services/taskApi.js'
 import { notificationStore } from '@/stores/notificationStore.js'
+import { TOAST_DURATION_MS } from '@/config/notifications.js'
 import { NAVIGATION_ASSETS } from '@/config/sceneAssets.js'
 import { locale, t } from '@/i18n/index.js'
 import {
@@ -43,6 +44,7 @@ const now = ref(Date.now())
 const telemetryStaleAfterMs = 15_000
 let pollTimer
 let graph = null
+const reachedTaskSources = new Set()
 const refresh = async () => {
   now.value = Date.now()
   if (refreshingData.value) return
@@ -52,7 +54,7 @@ const refresh = async () => {
     robotSnapshot.value = snapshot.status === 'fulfilled' ? snapshot.value : null
     if (snapshot.status === 'rejected') throw snapshot.reason
     if (records.status === 'rejected') throw records.reason
-    liveData.value = dashboardSnapshot(snapshot.value, records.value, graph)
+    liveData.value = dashboardSnapshot(snapshot.value, records.value, graph, new Date(), reachedTaskSources)
     lastDataRefresh.value = new Date()
     loadError.value = ''
   } catch (error) { loadError.value = error.message || '資料讀取失敗' }
@@ -69,6 +71,7 @@ onMounted(async () => {
   try { const response = await fetch(NAVIGATION_ASSETS.graph0); if (response.ok) graph = await response.json() } catch { /* Route list stays unavailable. */ }
   await refresh()
   pollTimer = window.setInterval(refresh, 5000)
+  progressRotateTimer = window.setInterval(rotateTaskProgress, PROGRESS_ROTATE_MS)
 })
 const bottomPanelMode = computed(() => activeFloor.value === 'all' ? 'building-trend' : 'floor-realtime')
 const selectedFloorId = computed(() => normalizeFloor(activeFloor.value))
@@ -103,7 +106,7 @@ function dismissConnectionToast() {
   window.clearTimeout(connectionToastTimer)
   connectionToasts.value.shift()
   if (connectionToasts.value.length) {
-    connectionToastTimer = window.setTimeout(dismissConnectionToast, 5000)
+    connectionToastTimer = window.setTimeout(dismissConnectionToast, TOAST_DURATION_MS)
   }
 }
 
@@ -111,7 +114,7 @@ function notifyConnection(notification) {
   notificationStore.add(notification)
   connectionToasts.value.push(notification)
   if (connectionToasts.value.length === 1) {
-    connectionToastTimer = window.setTimeout(dismissConnectionToast, 5000)
+    connectionToastTimer = window.setTimeout(dismissConnectionToast, TOAST_DURATION_MS)
   }
 }
 
@@ -152,12 +155,34 @@ const dailySchedules = computed(() => liveData.value?.calendarDates || [])
 const selectedDate = ref(new Date().toLocaleDateString('sv-SE'))
 const selectedRobot = ref('robot-a')
 const taskProgressByRobot = computed(() => liveData.value?.progressByRobot || {})
+// Robots with a task, running first then by priority. Task progress shows the
+// first one and cycles through the rest; picking a robot pauses the cycle.
+const progressRotation = computed(() => liveData.value?.progressRotation || [])
+const PROGRESS_ROTATE_MS = 5000
+const PROGRESS_MANUAL_HOLD_MS = 10000
+let progressRotateTimer
+let progressHeldUntil = 0
 let initializedRobotSelection = false
 watch(taskProgressByRobot, progress => {
   if (initializedRobotSelection || !Object.keys(progress).length) return
-  selectedRobot.value = Object.entries(progress).find(([, item]) => item.steps.length)?.[0] || Object.keys(progress)[0]
+  selectedRobot.value = progressRotation.value[0] || Object.keys(progress)[0]
   initializedRobotSelection = true
 })
+watch(progressRotation, (rotation, previous) => {
+  // A robot that just got a task is shown first, unless the user picked one.
+  if (Date.now() < progressHeldUntil || !rotation.length) return
+  if (!rotation.includes(selectedRobot.value) || rotation[0] !== previous?.[0]) selectedRobot.value = rotation[0]
+})
+function rotateTaskProgress() {
+  const rotation = progressRotation.value
+  if (Date.now() < progressHeldUntil || rotation.length < 2) return
+  const index = rotation.indexOf(selectedRobot.value)
+  selectedRobot.value = rotation[(index + 1) % rotation.length]
+}
+function chooseProgressRobot(robotId) {
+  selectedRobot.value = robotId
+  progressHeldUntil = Date.now() + PROGRESS_MANUAL_HOLD_MS
+}
 
 const modelPreset = reactive((debugEnabled && readOverviewModelPreset()) || cloneDefaultOverviewModelPreset())
 const initialModelPreset = JSON.parse(JSON.stringify(modelPreset))
@@ -213,7 +238,7 @@ const copyActivePreset = async () => {
   catch { showStatus('無法存取剪貼簿') }
 }
 const savePreset = () => { persistAndLogPreset(); showStatus('已保存') }
-onBeforeUnmount(() => { clearTimeout(connectionToastTimer); clearInterval(pollTimer); clearTimeout(modelSaveTimer); clearTimeout(copyStatusTimer) })
+onBeforeUnmount(() => { clearInterval(progressRotateTimer); clearTimeout(connectionToastTimer); clearInterval(pollTimer); clearTimeout(modelSaveTimer); clearTimeout(copyStatusTimer) })
 </script>
 
 <template>
@@ -244,7 +269,7 @@ onBeforeUnmount(() => { clearTimeout(connectionToastTimer); clearInterval(pollTi
         <button v-if="loadError" type="button" @click="refresh">{{ t('common.retry') }}</button>
       </div>
       <OverviewCalendar v-model="selectedDate" :dates="dailySchedules" @view-all="panel => $emit('open-dispatch', panel)" />
-      <TaskProgressTimeline v-model="selectedRobot" :progress-by-robot="taskProgressByRobot" />
+      <TaskProgressTimeline :model-value="selectedRobot" :progress-by-robot="taskProgressByRobot" @update:model-value="chooseProgressRobot" />
     </div>
 
     <aside class="clinic-robot-status bottom-status-panel dashboard-panel-enter" :data-mode="bottomPanelMode">

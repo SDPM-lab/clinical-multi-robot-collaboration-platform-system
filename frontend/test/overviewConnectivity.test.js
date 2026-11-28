@@ -55,3 +55,14 @@ describe('overview connectivity', () => {
     w.unmount(); window.matchMedia = previous
   })
 })
+
+it('colours the robot connection count by how many robots are online', async () => {
+  const robots = states => states.map(connectionState => ({ connectionState }))
+  const w = mount(RobotConnectionPanel, { props: { robots: robots(['connected', 'connected']) } })
+  expect(w.get('.connectivity-panel').attributes('data-level')).toBe('all')
+  await w.setProps({ robots: robots(['connected', 'disconnected']) })
+  expect(w.get('.connectivity-panel').attributes('data-level')).toBe('partial')
+  await w.setProps({ robots: robots(['disconnected', 'disconnected']) })
+  expect(w.get('.connectivity-panel').attributes('data-level')).toBe('none')
+  w.unmount()
+})

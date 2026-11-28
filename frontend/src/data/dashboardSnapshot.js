@@ -1,14 +1,17 @@
 import { toScheduleTask } from '@/services/taskApi.js'
-import { adaptLiveMapSnapshot, buildLiveMapRoutes } from '@/data/liveMapSnapshot.js'
+import { adaptLiveMapSnapshot, buildLiveMapRoutes, currentRobotTasks, trackSourceArrivals } from '@/data/liveMapSnapshot.js'
 import { dispatchWaypointLabels } from '@/config/dispatchDestinations.js'
 import { robotDisplayCode } from '@/config/robotDisplayCode.js'
 
 const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const validDate = value => value && !Number.isNaN(new Date(value).getTime())
 
-export function dashboardSnapshot(robotSnapshot, records, graph, today = new Date()) {
+// reachedSources persists between refreshes (see trackSourceArrivals).
+export function dashboardSnapshot(robotSnapshot, records, graph, today = new Date(), reachedSources = new Set()) {
   const { robots, tasks } = adaptLiveMapSnapshot(robotSnapshot, records)
-  const routeByRobot = new Map((graph ? buildLiveMapRoutes(graph, tasks) : []).map(route => [route.robotId, route]))
+  if (graph) trackSourceArrivals(reachedSources, graph, tasks, robots)
+  const routeByRobot = new Map((graph ? buildLiveMapRoutes(graph, tasks, robots, reachedSources) : []).map(route => [route.robotId, route]))
+  const taskByRobot = new Map(currentRobotTasks(tasks, robots).map(task => [task.robotId, task]))
   const vertexById = new Map((graph?.vertices || []).map(vertex => [vertex.id, vertex]))
   const calendarDates = Array.from({ length: 61 }, (_, offset) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset - 30)
@@ -31,9 +34,10 @@ export function dashboardSnapshot(robotSnapshot, records, graph, today = new Dat
   const completed = todayTasks.filter(record => record.status === 'completed').length
   const completion = { completed, total: todayTasks.length, percentage: todayTasks.length ? Math.round(completed / todayTasks.length * 100) : null }
   const progressByRobot = Object.fromEntries(robots.map(robot => {
-    const record = records.find(task => task.assignedRobot === robot.id && task.status === 'running')
+    const record = taskByRobot.get(robot.id)
     const route = routeByRobot.get(robot.id)
-    const path = route?.vertexIds || []
+    const sourceReached = route?.sourceReached === true
+    const path = (route?.vertexIds || []).slice(route?.approachVertexCount || 0)
     const intermediate = path.slice(1,-1).map(id => vertexById.get(id)?.name)
       .filter(name => name && dispatchWaypointLabels[name] && name !== record?.source && name !== record?.destination)
     const stops = [record?.source, ...[...new Set(intermediate)].slice(0, 3), record?.destination].filter(Boolean)
@@ -47,10 +51,12 @@ export function dashboardSnapshot(robotSnapshot, records, graph, today = new Dat
       ...stops.map((name,index) => ({
         role: index === 0 ? 'source' : index === stops.length - 1 ? 'destination' : 'via',
         location: dispatchWaypointLabels[name] || name,
-        status: 'pending' })),
+        status: index === 0 && sourceReached ? 'completed' : 'pending' })),
     ]
     return [robot.id, { robotId: robot.displayCode, robotState: robot.state, taskId: record?.taskCode || '—', floor: robot.floorId === 'floor1' ? 'F1' : '—',
-      steps, emptyMessageKey: record ? 'noRoute' : 'noActiveTask' }]
+      taskStatus: record?.status || null, steps, emptyMessageKey: record ? 'noRoute' : 'noActiveTask' }]
   }))
-  return { robots, tasks, calendarDates, completion, progressByRobot }
+  // Robots carrying out a task, most urgent first: the order Task progress cycles through.
+  const progressRotation = currentRobotTasks(tasks, robots).map(task => task.robotId).filter(id => progressByRobot[id])
+  return { robots, tasks, calendarDates, completion, progressByRobot, progressRotation }
 }

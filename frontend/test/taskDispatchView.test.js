@@ -10,6 +10,7 @@ import { taskApi, toScheduleTask } from '@/services/taskApi.js'
 import { demoFleetStore } from '@/stores/demoFleetStore.js'
 import { setLocale } from '@/i18n/index.js'
 import { PPO_TASK_WAYPOINT_IDS } from '@/config/dispatchDestinations.js'
+import { TOAST_DURATION_MS } from '@/config/notifications.js'
 const graph=JSON.parse(readFileSync(resolve('public/generated/rmf-navigation.json'),'utf8'))
 const floorplan=JSON.parse(readFileSync(resolve('public/generated/hospital-floorplan.json'),'utf8'))
 let wrapper
@@ -458,7 +459,7 @@ describe('task dispatch workspace',()=>{
     expect(wrapper.get('[role="alertdialog"]').text()).toContain('Delete this task?')
     expect(wrapper.get('[role="alertdialog"]').text()).toContain('Waste transport')
   })
-  it('dismisses a creation toast after five seconds and retains the notification record',async()=>{
+  it('dismisses a creation toast after the toast duration and retains the notification record',async()=>{
     vi.useFakeTimers({toFake:['Date','setTimeout','clearTimeout']})
     const {notificationStore}=await import('@/stores/notificationStore.js')
     vi.spyOn(taskApi,'createTask').mockResolvedValue({id:'timer-id',taskCode:'T0999'})
@@ -467,7 +468,7 @@ describe('task dispatch workspace',()=>{
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('.dispatch-toast').text()).toContain('T0999')
-    await vi.advanceTimersByTimeAsync(4999)
+    await vi.advanceTimersByTimeAsync(TOAST_DURATION_MS - 1)
     expect(wrapper.find('.dispatch-toast').exists()).toBe(true)
     await vi.advanceTimersByTimeAsync(1)
     expect(wrapper.find('.dispatch-toast').exists()).toBe(false)
