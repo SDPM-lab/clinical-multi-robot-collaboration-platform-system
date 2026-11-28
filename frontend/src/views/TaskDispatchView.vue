@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TaskScheduleSidebar from '@/components/dispatch/TaskScheduleSidebar.vue'
+import { TOAST_DURATION_MS } from '@/config/notifications.js'
 import TaskForm from '@/components/dispatch/TaskForm.vue'
 import DispatchMapScene from '@/components/dispatch/DispatchMapScene.vue'
 import { PPO_TASK_WAYPOINT_IDS } from '@/config/dispatchDestinations.js'
@@ -203,7 +204,7 @@ const notification = computed(() => errorMessage.value || (createdTask.value
 let notificationTimer
 watch([notification, isWarning], ([message, warning]) => {
   window.clearTimeout(notificationTimer)
-  if (message && !warning) notificationTimer = window.setTimeout(dismissNotification, 5000)
+  if (message && !warning) notificationTimer = window.setTimeout(dismissNotification, TOAST_DURATION_MS)
 })
 onBeforeUnmount(() => window.clearTimeout(notificationTimer))
 

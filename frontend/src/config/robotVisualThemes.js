@@ -9,7 +9,7 @@ const robotPalette = (robotId, color) => Object.freeze({
 export const robotTheme = Object.freeze({
   primary: robotPalette('R01', visualTokens.primary),
   secondary: robotPalette('R02', visualTokens.secondary),
-  third: robotPalette('R03', visualTokens.neutral),
+  third: robotPalette('R03', visualTokens.robotThird),
   success: Object.freeze({ main: visualTokens.neutral, mainHex: colorHex(visualTokens.neutral) }),
 })
 export const semanticTheme = Object.freeze({

@@ -1,0 +1,17 @@
+/* Used by the v-marquee directive (src/directives/marquee.js). */
+.marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; }
+.marquee > .marquee-text { display: inline-block; }
+.marquee.is-marquee > .marquee-text { animation: marquee-scroll var(--marquee-duration, 8s) ease-in-out infinite; }
+
+/* Hold at the start, scroll to show the end, hold, scroll back. */
+@keyframes marquee-scroll {
+  0%, 15% { transform: translateX(0); }
+  45%, 60% { transform: translateX(var(--marquee-distance, 0)); }
+  90%, 100% { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee.is-marquee > .marquee-text { animation: none; }
+  .marquee.is-marquee { text-overflow: ellipsis; }
+  .marquee.is-marquee > .marquee-text { display: inline; }
+}

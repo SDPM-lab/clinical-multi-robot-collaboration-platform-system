@@ -1,4 +1,5 @@
 import { computed, reactive, readonly } from 'vue'
+import { TOAST_DURATION_MS } from '@/config/notifications.js'
 import { dispatchTaskLocations } from '@/config/dispatchDestinations.js'
 import { REQUIRED_CAPABILITIES_BY_TASK_TYPE, TASK_TYPE_BY_LABEL } from '@/config/taskTypes.js'
 
@@ -179,7 +180,7 @@ const createTask = (input) => {
   robot.queuedTasks += 1
   robot.queuedTaskIds.push(candidate.id)
   state.notification = `已建立 ${candidate.id}「${candidate.title}」`
-  window.setTimeout(() => { state.notification = '' }, 3200)
+  window.setTimeout(() => { state.notification = '' }, TOAST_DURATION_MS)
   return { ok: true, task: candidate }
 }
 
@@ -267,7 +268,7 @@ const addRobot = (input) => {
   const robot = makeRobot(candidate)
   state.robots.push(robot)
   state.notification = `已新增 ${robot.name}；ROS 2 尚未連線。`
-  window.setTimeout(() => { state.notification = '' }, 3200)
+  window.setTimeout(() => { state.notification = '' }, TOAST_DURATION_MS)
   return { ok: true, robot }
 }
 

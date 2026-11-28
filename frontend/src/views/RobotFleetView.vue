@@ -21,8 +21,22 @@ const telemetryStaleAfterMs = 15_000
 
 const actionNotice = ref('')
 const initialLoading = ref(true)
-const robots = ref([])
+const reportedRobots = ref([])
 const now = ref(Date.now())
+const telemetryTimestamp = entry => {
+  if (!entry?.hasTelemetry || !entry.updatedAt) return null
+  const timestamp = Date.parse(entry.updatedAt)
+  return Number.isFinite(timestamp) && timestamp > Date.UTC(2000, 0, 1) ? timestamp : null
+}
+const telemetryFresh = entry => {
+  const timestamp = telemetryTimestamp(entry)
+  return timestamp !== null && now.value - timestamp <= telemetryStaleAfterMs
+}
+// A robot whose last report is stale is offline; its last state, battery and
+// location are no longer current, so they are not shown.
+const robots = computed(() => reportedRobots.value.map(entry => telemetryFresh(entry) && entry.status !== '離線'
+  ? entry
+  : { ...entry, state: 'offline', battery: null, currentLocation: null, connectionState: 'disconnected' }))
 const selectedId = ref(null)
 const search = ref(''), selectedFloor = ref('all'), stageReady = ref(false), structureAvailable = ref(true), selectedZone = ref(null), viewport = ref(null)
 let refreshTimer, clockTimer, refreshPending = false
@@ -35,7 +49,7 @@ async function refreshRobots() {
     if (snapshotResult.status === 'rejected') throw snapshotResult.reason
     const snapshot = snapshotResult.value
     const records = recordsResult.status === 'fulfilled' ? recordsResult.value : []
-    robots.value = snapshot.robots.map(entry => {
+    reportedRobots.value = snapshot.robots.map(entry => {
       const active = records.find(task => task.assignedRobot === entry.id && ['assigned', 'running'].includes(task.status))
       const rosTaskId = entry.hasTelemetry && entry.status !== '離線' && entry.currentTaskDetail?.taskNo !== '—'
         ? entry.currentTaskDetail?.taskNo : null
@@ -79,11 +93,7 @@ const floorTabs = computed(() => [
 const robot = computed(() => robots.value.find(entry => entry.id === selectedId.value) || robots.value[0])
 const robotType = computed(() => ['clean', 'medical', 'ward'].includes(robot.value?.robotType) ? robot.value.robotType : 'unknown')
 const robotModelLabel = computed(() => robot.value?.model === 'agibot_g1' ? 'Agibot Genie G1' : robot.value?.model || t('robotStatus.noValue'))
-const telemetryAt = computed(() => {
-  if (!robot.value?.hasTelemetry || !robot.value.updatedAt) return null
-  const timestamp = Date.parse(robot.value.updatedAt)
-  return Number.isFinite(timestamp) && timestamp > Date.UTC(2000, 0, 1) ? timestamp : null
-})
+const telemetryAt = computed(() => telemetryTimestamp(robot.value))
 const telemetryState = computed(() => {
   if (!robot.value?.hasTelemetry) return 'unavailable'
   if (telemetryAt.value === null) return 'unknown'
