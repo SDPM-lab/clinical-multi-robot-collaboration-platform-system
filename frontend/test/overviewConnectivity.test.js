@@ -28,7 +28,7 @@ describe('overview connectivity', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
     vi.spyOn(taskApi, 'getRobotSnapshot').mockResolvedValue({
       connection: { status: 'connected' },
-      robots: [{ hasTelemetry: true, status: '待命' }, { hasTelemetry: false, status: '離線' }],
+      robots: [{ hasTelemetry: true, status: '待命', lastUpdate: new Date().toISOString() }, { hasTelemetry: false, status: '離線' }],
     })
     vi.spyOn(taskApi, 'getTaskRecords').mockRejectedValue(new Error('Tasks unavailable'))
     const w = mount(ClinicOverviewView, { global: { stubs: { ClinicOverviewScene: true } } })
