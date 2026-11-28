@@ -168,21 +168,34 @@ export class RmfNavigationLayer {
     })
   }
 
-  setRoutes(routes) {
+  // keepRobots: leave robot models alone and only redraw the route lines. The live
+  // map uses it because robots there are managed by setLiveRobots, and routes are
+  // redrawn every second as Nav2 replans.
+  setRoutes(routes, { keepRobots = false } = {}) {
+    // A route already on screen is redrawn in place, without replaying its reveal.
+    const shownRouteIds = new Set((this.routeEntries || []).map((entry) => entry.route.id))
     const previousSimulationProgress = new Map([...this.robotControllers.values()]
       .filter(controller => controller.simulationTaskId)
       .map(controller => [controller.simulationTaskId, controller.getRouteState()?.progress || 0]))
     this.disposeVisualGroup(this.activeGroup); this.activeGroup.clear()
     this.disposeVisualGroup(this.completedGroup); this.completedGroup.clear()
-    this.robotControllers.forEach((controller) => controller.dispose())
-    this.robotControllers.clear()
+    if (!keepRobots) {
+      this.robotControllers.forEach((controller) => controller.dispose())
+      this.robotControllers.clear()
+    }
     this.routeEntries = []
+    // Route polyline per robot; the door controller opens only doors on it.
+    this.routePointsByRobot = new Map()
     const routedRobots = new Set()
 
     routes.forEach((route) => {
-      const points = route.vertexIds.map((id) => this.vertices.get(id)).filter(Boolean).map((vertex) => pointOf(vertex))
+      // livePoints: the robot's actual Nav2 path (RMF metres), preferred over the graph route.
+      const points = route.livePoints?.length > 1
+        ? route.livePoints.map((point) => pointOf(point))
+        : route.vertexIds.map((id) => this.vertices.get(id)).filter(Boolean).map((vertex) => pointOf(vertex))
       if (points.length < 2) return
       routedRobots.add(route.robotId)
+      this.routePointsByRobot.set(route.robotId, points)
       const robotColors = route.colors || robotRouteColors[route.robotId] || robotRouteColors.R04
       const colors = this.overview
         ? { main: overviewRouteColors.pending, completed: overviewRouteColors.completed, arrow: overviewRouteColors.arrow }
@@ -243,15 +256,15 @@ export class RmfNavigationLayer {
         if (object.material) revealObjects.push(object)
       }))
       revealObjects.forEach((object, index) => { object.userData.routeRevealOffset = index / Math.max(1, revealObjects.length - 1) })
-      this.routeEntries.push({ route, points, total, activeRouteGroup, completedRouteGroup, arrowGroup, arrows, revealObjects, entranceAge: 0 })
-      if (this.showRobotModels) {
+      this.routeEntries.push({ route, points, total, activeRouteGroup, completedRouteGroup, arrowGroup, arrows, revealObjects, entranceAge: shownRouteIds.has(route.id) ? 3.2 : 0 })
+      if (this.showRobotModels && !keepRobots) {
         this.addRobotController(route.robotId, points, previousSimulationProgress.get(route.id) ?? route.progress, colors.main)
         if (route.isSimulated && previousSimulationProgress.has(route.id))
           this.robotControllers.get(route.robotId).simulationTaskId = route.id
       }
     })
 
-    if (this.showRobotModels) this.robots.forEach((robot) => {
+    if (this.showRobotModels && !keepRobots) this.robots.forEach((robot) => {
       if (routedRobots.has(robot.id)) return
       const waypoint = this.data.namedWaypoints.find((entry) => entry.name === this.robotWaypoints[robot.id])
       if (!waypoint) return
@@ -283,13 +296,13 @@ export class RmfNavigationLayer {
           controller.wrapper.position.copy(simulatedPoints[0]).setY(0)
           controller.simulationTaskId = simulation.id
         }
+        controller.clearLivePose()
         controller.offline = false
         continue
       }
       controller.simulationTaskId = null
       controller.setRoute([position],0)
-      controller.wrapper.position.copy(position)
-      controller.wrapper.rotation.y = Math.atan2(forward.x-point.x,forward.z-point.z)
+      controller.setLivePose(position, Math.atan2(forward.x-point.x,forward.z-point.z))
       controller.offline = robot.state === 'offline'
     }
     this.applyEmphasis()
@@ -378,6 +391,10 @@ export class RmfNavigationLayer {
   }
   setPriorityFilter(priorities, isolate = false) { this.priorityFilter = new Set(priorities); this.isolatePriorities = isolate; this.applyEmphasis() }
   getRobotPosition(id) { return this.robotControllers.get(id)?.getWorldPosition() || null }
+  getRobotMotion(id) {
+    const motion = this.robotControllers.get(id)?.getMotion()
+    return motion ? { ...motion, route: this.routePointsByRobot?.get(id) || null } : null
+  }
   getRobotInfoAnchor(id) { return this.robotControllers.get(id)?.getInfoAnchor() || null }
   getRobotForward(id) { return this.robotControllers.get(id)?.getForwardVector() || null }
   getRobotRouteState(id) { return this.robotControllers.get(id)?.getRouteState() || null }
