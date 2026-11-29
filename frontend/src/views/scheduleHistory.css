@@ -128,7 +128,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-prima
 .history-list-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--history-line) transparent; }
 .history-column-head, .history-row {
   display: grid;
-  grid-template-columns: minmax(150px, 190px) 88px 88px minmax(78px, 88px) minmax(158px, 1fr) 74px 84px 62px;
+  grid-template-columns: minmax(150px, 190px) 88px 88px 58px minmax(158px, 1fr) 74px 84px 62px;
   align-items: center;
   gap: 11px;
   min-width: 0;
@@ -233,7 +233,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-prima
   .route-map { height: 190px; }
   .list-header { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
   .header-controls { flex-wrap: wrap; justify-content: flex-start; }
-  .history-column-head, .history-row { grid-template-columns: minmax(85px,1.4fr) 68px 58px 50px minmax(85px,1.3fr) 44px 50px 42px; gap: 5px; }
+  .history-column-head, .history-row { grid-template-columns: minmax(85px,1.4fr) 68px 58px 42px minmax(85px,1.3fr) 44px 50px 42px; gap: 5px; }
   .history-column-head { font-size: 10px; }
   .priority-heading { padding-inline-start: 4px; }
   .priority-chip { padding-inline: 4px; }

@@ -162,14 +162,24 @@ const confirmDelete = async () => {
   createdTask.value = null
   try {
     const code = taskToDelete.taskCode || taskToDelete.id
-    await taskApi.deleteTask(taskToDelete.id)
+    await taskApi.cancelTask(taskToDelete.id)
     apiTasks.value = apiTasks.value.filter(task => task.id !== taskToDelete.id)
     deletedSuccessfully.value = true
     errorMessage.value = t('dispatch.deleted', { id: code })
     notificationStore.add({ key: 'dispatch.deleted', params: { id: code }, type: 'success' })
     pendingDelete.value = null
     try { await loadTasks(); dataStale.value = false } catch { dataStale.value = true }
-  } catch (error) { deletedSuccessfully.value = false; errorMessage.value = error.message || t('dispatch.apiError'); notifyError(errorMessage.value) }
+  } catch (error) {
+    deletedSuccessfully.value = false
+    errorMessage.value = error.message || t('dispatch.apiError')
+    if (error.code === 'cancel_unavailable') {
+      notificationStore.add({ key: 'dispatchUx.cancelUnavailable', type: 'error' })
+      pendingDelete.value = null
+      try { await loadTasks(); dataStale.value = false } catch { dataStale.value = true }
+    } else {
+      notifyError(errorMessage.value)
+    }
+  }
   finally { deletingTaskId.value = null }
 }
 const handleCreateTask = async (payload) => {
@@ -244,7 +254,7 @@ onBeforeUnmount(() => window.clearTimeout(notificationTimer))
       <section class="dispatch-confirm" role="alertdialog" aria-modal="true" aria-labelledby="dispatch-delete-title" aria-describedby="dispatch-delete-message" :aria-busy="Boolean(deletingTaskId)">
         <h2 id="dispatch-delete-title">{{ t('dispatch.deleteTitle') }}</h2>
         <p id="dispatch-delete-message">{{ t('dispatch.deleteMessage', { id: pendingDelete.taskCode || pendingDelete.id, title: translateTask(pendingDelete.title) }) }}</p>
-        <div class="dispatch-confirm-actions"><button ref="cancelDeleteButton" type="button" :disabled="Boolean(deletingTaskId)" @click="pendingDelete=null">{{ t('dispatch.cancel') }}</button><button type="button" class="is-danger" :disabled="Boolean(deletingTaskId)" @click="confirmDelete">{{ t(deletingTaskId ? 'dispatchUx.deleting' : 'dispatch.delete') }}</button></div>
+        <div class="dispatch-confirm-actions"><button ref="cancelDeleteButton" type="button" :disabled="Boolean(deletingTaskId)" @click="pendingDelete=null">{{ t('dispatch.keepTask') }}</button><button type="button" class="is-danger" :disabled="Boolean(deletingTaskId)" @click="confirmDelete">{{ t(deletingTaskId ? 'dispatchUx.deleting' : 'dispatch.delete') }}</button></div>
       </section>
     </div>
     <Transition name="dispatch-toast"><div v-if="notification" class="dispatch-toast" :class="{ 'is-schedule-update': [t('dispatch.saved'), t('dispatch.prioritySaved'), t('dispatch.taskChangesSaved')].includes(errorMessage), 'is-create-success': isCreateSuccess, 'is-delete-success': deletedSuccessfully && !!errorMessage, 'is-warning': isWarning }" :role="isWarning ? 'alert' : 'status'">{{ notification }}<button type="button" :aria-label="t('dispatch.closeNotification')" @click="dismissNotification">×</button></div></Transition>

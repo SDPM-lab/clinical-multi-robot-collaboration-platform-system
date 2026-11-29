@@ -85,6 +85,13 @@ export const taskApi = {
       robotId: payload.robotId ?? null, scheduledAt: payload.scheduledAt, note: payload.note || null,
     }) })
   },
+  async cancelTask(id) {
+    const response = await apiFetch(`${baseUrl}/api/v1/task/${encodeURIComponent(id)}/abort`, { method: 'PATCH' })
+    if (response.status === 409) {
+      throw Object.assign(new Error(t('dispatchUx.cancelUnavailable')), { code: 'cancel_unavailable' })
+    }
+    if (!response.ok) throw await responseError(response)
+  },
   deleteTask(id) { return request(`/${encodeURIComponent(id)}`, { method: 'DELETE' }) },
   updatePriority(id, priority) {
     return request(`/${encodeURIComponent(id)}/priority`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ priority }) })
