@@ -8,7 +8,7 @@ const currentUser = ref(emptyUser())
 let initialized = false
 let initialization = null
 
-const setUser = user => { if (currentUser.value.id !== user?.id) notificationStore.clear(); currentUser.value = user || emptyUser(); authenticated.value = !!user }
+const setUser = user => { notificationStore.setUser(user?.id); currentUser.value = user || emptyUser(); authenticated.value = !!user }
 window.addEventListener('auth:expired', () => setUser(null))
 
 const initialize = async () => {
