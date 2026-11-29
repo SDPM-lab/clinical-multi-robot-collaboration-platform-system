@@ -49,7 +49,7 @@ public class TaskService : ITaskService
     }
 
     // 確認預定時間有效後，建立並保存待處理任務。
-    public Task<RobotTask> CreateTaskAsync(CreateTaskRequest request)
+    public async Task<RobotTask> CreateTaskAsync(CreateTaskRequest request)
     {
         if (!Enum.IsDefined(request.TaskType))
             throw new ArgumentException("Invalid task type.");
@@ -61,7 +61,7 @@ public class TaskService : ITaskService
         var task = new RobotTask
         {
             Id = Guid.NewGuid().ToString(), // 使用 GUID 作為內部任務 ID，避免同時建立時重複。
-            TaskCode = _store.NextTaskCode(),
+            TaskCode = await _store.NextTaskCodeAsync(),
             TaskType = request.TaskType,
             Source = request.Source,
             Destination = request.Destination,
@@ -74,8 +74,10 @@ public class TaskService : ITaskService
             CreatedAt = DateTime.UtcNow,
         };
 
+        // 先寫入資料庫（地點不存在等錯誤會在這裡擲出），成功後才加入記憶體。
+        await _store.InsertAsync(task, "api");
         _store.Add(task);
-        return Task.FromResult(task);
+        return task;
     }
 
     // 待派工或已指派但未開始的任務可重新排程；建立新任務以重新選擇機器人。
@@ -104,7 +106,7 @@ public class TaskService : ITaskService
                 Priority = task.Priority, ScheduledAt = request.ScheduledAt, Note = task.Note,
                 RobotId = null
             });
-            _store.Remove(taskId);
+            await _store.RemoveAsync(taskId);
             return new(UpdateTaskScheduleResult.Success, replacement);
         }
         finally
@@ -125,6 +127,7 @@ public class TaskService : ITaskService
             if (!_store.TryGet(taskId, out var task)) return UpdateTaskPriorityResult.NotFound;
             if (task.Status != RobotTaskStatus.Pending || task.Dispatched) return UpdateTaskPriorityResult.Forbidden;
             task.Priority = request.Priority.Value;
+            await _store.PersistAsync(task, "api");
             return UpdateTaskPriorityResult.Success;
         }
         finally { _store.DispatchGate.Release(); }
@@ -140,7 +143,7 @@ public class TaskService : ITaskService
                 return DeleteTaskResult.NotFound;
             if (task.Status != RobotTaskStatus.Pending || task.Dispatched)
                 return DeleteTaskResult.Forbidden;
-            _store.Remove(taskId);
+            await _store.RemoveAsync(taskId);
             return DeleteTaskResult.Success;
         }
         finally
@@ -159,13 +162,14 @@ public class TaskService : ITaskService
             if (task.Status != RobotTaskStatus.Pending || task.Dispatched) return CancelTaskResult.Forbidden;
             task.Status = RobotTaskStatus.Cancelled;
             task.FinishedAt = DateTimeOffset.UtcNow;
+            await _store.PersistAsync(task, "api");
             return CancelTaskResult.Success;
         }
         finally { _store.DispatchGate.Release(); }
     }
 
     // 由派工服務的明確結果確認分配，不由 ROS 移動狀態推測。
-    public async Task<bool> UpdateTaskDispatchAsync(string taskId, bool assigned, string? robotId = null)
+    public async Task<bool> UpdateTaskDispatchAsync(string taskId, bool assigned, string? robotId = null, string source = "ppo")
     {
         await _store.DispatchGate.WaitAsync();
         try
@@ -176,6 +180,7 @@ public class TaskService : ITaskService
             if (assigned && task.Status is (RobotTaskStatus.Assigned or RobotTaskStatus.Running))
             {
                 if (!string.IsNullOrWhiteSpace(robotId)) task.AssignedRobot = robotId;
+                await _store.PersistAsync(task, source);
                 return true;
             }
             if (task.Status != RobotTaskStatus.Pending) return false;
@@ -190,6 +195,7 @@ public class TaskService : ITaskService
                 task.Status = RobotTaskStatus.Failed;
                 task.FinishedAt ??= DateTimeOffset.UtcNow;
             }
+            await _store.PersistAsync(task, source);
             return true;
         }
         finally { _store.DispatchGate.Release(); }
@@ -199,7 +205,7 @@ public class TaskService : ITaskService
     public async Task<bool> UpdateTaskStatusAsync(
         string taskId, RobotTaskStatus status,
         DateTimeOffset? startedAt = null, DateTimeOffset? finishedAt = null,
-        string? robotId = null)
+        string? robotId = null, string source = "rmf", (double X, double Y)? startPosition = null)
     {
         await _store.DispatchGate.WaitAsync();
         try
@@ -227,6 +233,10 @@ public class TaskService : ITaskService
             if (status is RobotTaskStatus.Assigned or RobotTaskStatus.Running)
                 task.Dispatched = true;
             task.Status = status;
+            // 第一次開始執行時記下機器人位置，作為任務路線的起點。
+            if (status == RobotTaskStatus.Running && task.StartX is null && startPosition is { } start)
+                (task.StartX, task.StartY) = (start.X, start.Y);
+            await _store.PersistAsync(task, source);
             return true;
         }
         finally
@@ -247,6 +257,7 @@ public class TaskService : ITaskService
                 return SimulatedArrivalResult.Forbidden;
             task.Status = RobotTaskStatus.Completed;
             task.FinishedAt = DateTimeOffset.UtcNow;
+            await _store.PersistAsync(task, "system");
             return SimulatedArrivalResult.Success;
         }
         finally { _store.DispatchGate.Release(); }
@@ -269,12 +280,14 @@ public class TaskService : ITaskService
                     task.Status = RobotTaskStatus.Pending;
                     task.Dispatched = false;
                     task.AssignedRobot = null;
+                    await _store.PersistAsync(task, "system", cancellationToken);
                     requeued++;
                 }
                 else if (task.Status == RobotTaskStatus.Running)
                 {
                     task.Status = RobotTaskStatus.Failed;
                     task.FinishedAt ??= DateTimeOffset.UtcNow;
+                    await _store.PersistAsync(task, "system", cancellationToken);
                     failed++;
                 }
             }
@@ -293,8 +306,10 @@ public class TaskService : ITaskService
         await _store.DispatchGate.WaitAsync(cancellationToken);
         try
         {
+            var now = DateTimeOffset.UtcNow;
             foreach (var task in _store.GetAll().Where(task =>
-                task.Status == RobotTaskStatus.Pending && !task.Dispatched))
+                task.Status == RobotTaskStatus.Pending && !task.Dispatched && task.ScheduledAt <= now)
+                .OrderBy(task => task.ScheduledAt))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 // 送出前先封鎖重複派送；HTTP 成功仍須等待派工服務分配結果。
@@ -315,6 +330,7 @@ public class TaskService : ITaskService
                     // 網路錯誤或逾時可能已送達，保留等待確認且不自動重送。
                     _logger.LogError(ex, "Scheduled task {TaskId} delivery is unconfirmed", task.Id);
                 }
+                await _store.PersistAsync(task, "system", cancellationToken);
             }
         }
         finally
@@ -338,6 +354,7 @@ public class TaskService : ITaskService
             {
                 task.Status = RobotTaskStatus.Running;
                 task.StartedAt ??= now;
+                await _store.PersistAsync(task, "system", cancellationToken);
             }
             foreach (var task in _store.GetAll().Where(task => task.Status == RobotTaskStatus.Pending && !task.Dispatched)
                 .OrderBy(task => task.ScheduledAt))
@@ -358,6 +375,7 @@ public class TaskService : ITaskService
                 task.SimulationRobotId = robot.Id;
                 task.SimulationQueuedAt = now;
                 occupied.Add(robot.Id);
+                await _store.PersistAsync(task, "system", cancellationToken);
             }
         }
         finally { _store.DispatchGate.Release(); }

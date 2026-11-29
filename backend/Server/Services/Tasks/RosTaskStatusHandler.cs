@@ -6,7 +6,8 @@ namespace Server.Services.Tasks;
 // 將 RMF TaskSummary 轉成任務狀態；不從移動、閒置或任務 ID 消失推測完成。
 public sealed class RosTaskStatusHandler(ITaskService taskService, RobotStateStore robots, ILogger<RosTaskStatusHandler> logger)
 {
-    public async Task HandleAsync(JsonElement message)
+    // source：回報者，寫入 task_events（/hospital_task_status 為 ppo，/task_summaries 為 rmf）。
+    public async Task HandleAsync(JsonElement message, string source = "rmf")
     {
         if (!message.TryGetProperty("task_id", out var id) || id.ValueKind != JsonValueKind.String ||
             !message.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.Number || !state.TryGetInt32(out var code)) return;
@@ -34,22 +35,15 @@ public sealed class RosTaskStatusHandler(ITaskService taskService, RobotStateSto
         var rosName = message.TryGetProperty("robot_name", out var robot) && robot.ValueKind == JsonValueKind.String
             ? robot.GetString() : null;
         var robotId = string.IsNullOrWhiteSpace(rosName) ? null : robots.GetMapping(rosName)?.Id;
-        if (!await taskService.UpdateTaskStatusAsync(taskId, status.Value, startedAt, finishedAt, robotId))
-        {
+        // 開始執行時機器人所在位置，作為這次任務路線的起點。
+        (double X, double Y)? startPosition = status == RobotTaskStatus.Running && robotId is not null &&
+            robots.GetAll().FirstOrDefault(robot => robot.Id == robotId && robot.HasTelemetry) is { } pose
+            ? (pose.X, pose.Y) : null;
+        if (!await taskService.UpdateTaskStatusAsync(taskId, status.Value, startedAt, finishedAt, robotId, source, startPosition))
             logger.LogWarning("Ignored ROS task report: unknown task or invalid transition. TaskId={TaskId}, State={State}", taskId, code);
-            return;
-        }
-        // 第一次回報開始時，記下機器人當下位置，作為這次任務路線的起點。
-        if (status == RobotTaskStatus.Running && robotId is not null &&
-            await taskService.GetTaskByIdAsync(taskId) is { StartX: null } task &&
-            robots.GetAll().FirstOrDefault(robot => robot.Id == robotId && robot.HasTelemetry) is { } pose)
-        {
-            task.StartX = pose.X;
-            task.StartY = pose.Y;
-        }
     }
 
-    public async Task HandleDispatchAsync(JsonElement message)
+    public async Task HandleDispatchAsync(JsonElement message, string source = "ppo")
     {
         if (!message.TryGetProperty("task_id", out var id) || id.ValueKind != JsonValueKind.String ||
             !message.TryGetProperty("status", out var state) || !state.TryGetInt32(out var status)) return;
@@ -69,7 +63,7 @@ public sealed class RosTaskStatusHandler(ITaskService taskService, RobotStateSto
             if (string.IsNullOrWhiteSpace(rosName)) return;
             robotId = robots.GetMapping(rosName)?.Id ?? rosName;
         }
-        if (!await taskService.UpdateTaskDispatchAsync(taskId, status == 3, robotId))
+        if (!await taskService.UpdateTaskDispatchAsync(taskId, status == 3, robotId, source))
             logger.LogWarning("Ignored RMF dispatch report: unknown task or invalid transition. TaskId={TaskId}, Status={Status}", taskId, status);
     }
 

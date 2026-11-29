@@ -27,6 +27,20 @@ source ~/clinical-multi-robot-collaboration-platform-system/ros2_ws/install/setu
 ros2 launch my_hospital_rmf hospital.launch.py launch_gazebo:=false launch_rviz:=false
 ```
 
+### 資料庫（第一次）
+
+需要 PostgreSQL 16。資料庫使用者與自己的 Linux 帳號同名，不需要密碼。
+
+```bash
+sudo -u postgres createuser --createdb "$USER"
+createdb medisync
+cd ~/clinical-multi-robot-collaboration-platform-system/backend
+dotnet tool restore
+dotnet run --project Server -- --init-database
+```
+
+之後拉到新的 migration 時，開發環境啟動後端會自動套用。詳見 `backend/Server/Data/DATA.md`。
+
 ### 後端（另一個終端機）
 
 ```bash
@@ -34,11 +48,9 @@ cd ~/clinical-multi-robot-collaboration-platform-system/backend
 dotnet run --project Server
 ```
 
-### 前端（另一個終端機）
-
+### launch檔案
 ```bash
-cd ~/clinical-multi-robot-collaboration-platform-system/frontend
-npm run dev -- --port 5174
+bash "$HOME/clinical-multi-robot-collaboration-platform-system/scripts/start-hospital-vnc.sh"
 ```
 
 也可以直接執行 `npm run dev`：預設從 5173 開始，若該埠已被使用會嘗試下一個埠，請以終端顯示的 Local 網址為準。
@@ -111,5 +123,5 @@ Task Dispatch 頁面使用後端 API 建立、查詢、修改排程及刪除任�
 Vite 將 `/api` 代理到後端。部署時需設定同源 `/api` 反向代理，或使用 `VITE_API_BASE_URL` 指向後端並設定 CORS。
 表單地點標籤會轉成 Graph 0 waypoint ID，建立成功回傳 HTTP 201 與後端產生的任務 ID。
 目前分鐘代表立即排入派送，未來時間則等待背景排程；早於目前分鐘會被拒絕。
-任務仍存於後端記憶體，重啟會清空。建立時不手動選機器人；`/api/robots` 有七台 F1 名冊，但未收到 ROS 遙測時仍顯示離線。
+任務存於 PostgreSQL，後端重啟不會清空。建立時不手動選機器人；`/api/robots` 有七台 F1 名冊，但未收到 ROS 遙測時仍顯示離線。
 Development 且未設定外部派工入口時，建立後下一輪背景工作會模擬 `Pending → Assigned`，到預定時間才轉 `Running`。即時地圖會讓暫時模型沿參考路線做前端動畫；模型到達任務終點後，Development 專用 API 核對起終點與機器人，再將任務標記 `Completed`。這不是機器人的真實定位或實際移動。其他環境不啟用模擬。

@@ -1,23 +1,34 @@
-using System.Text.Json;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Server.Data;
 using Server.Models;
 
 namespace Server.Services.Auth;
 
-// 單機帳號儲存：密碼只保存雜湊，寫入成功後才更新記憶體。
-public sealed class AccountStore(IConfiguration configuration, IWebHostEnvironment environment)
+// 帳號儲存：密碼只保存雜湊。設定資料庫時存在 users 資料表，
+// 否則存在 App_Data/accounts.json（例如測試）。
+public sealed class AccountStore
 {
-    private readonly string _path = Path.Combine(configuration["Auth:DataDirectory"]
-        ?? Path.Combine(environment.ContentRootPath, "App_Data"), "accounts.json");
+    private readonly string _path;
+    // 帳號檔位置，供資料庫初始化時匯入舊帳號（Data/DatabaseInitializer）。
+    internal string FilePath => _path;
+    private readonly IAccountStorage _storage;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly PasswordHasher<UserAccount> _hasher = new();
-    private List<UserAccount>? _accounts;
+
+    public AccountStore(IConfiguration configuration, IWebHostEnvironment environment,
+        IDbContextFactory<MediSyncDbContext>? database = null)
+    {
+        _path = Path.Combine(configuration["Auth:DataDirectory"]
+            ?? Path.Combine(environment.ContentRootPath, "App_Data"), "accounts.json");
+        _storage = database is null ? new FileAccountStorage(_path) : new DatabaseAccountStorage(database);
+    }
 
     public async Task<UserAccount?> FindByIdAsync(string id)
     {
         await _gate.WaitAsync();
-        try { return (await ReadAsync()).Find(account => account.Id == id); }
+        try { return await _storage.FindByIdAsync(id); }
         finally { _gate.Release(); }
     }
 
@@ -26,12 +37,11 @@ public sealed class AccountStore(IConfiguration configuration, IWebHostEnvironme
         await _gate.WaitAsync();
         try
         {
-            var accounts = await ReadAsync();
             email = NormalizeEmail(email);
-            if (accounts.Any(account => account.Email == email)) return null;
+            if (await _storage.FindByEmailAsync(email) is not null) return null;
             var account = new UserAccount(Guid.NewGuid().ToString(), email, name.Trim(), "", DateTimeOffset.UtcNow);
             account = account with { PasswordHash = _hasher.HashPassword(account, password) };
-            await SaveAsync([.. accounts, account]);
+            await _storage.AddAsync(account);
             return account;
         }
         finally { _gate.Release(); }
@@ -42,17 +52,15 @@ public sealed class AccountStore(IConfiguration configuration, IWebHostEnvironme
         await _gate.WaitAsync();
         try
         {
-            var accounts = await ReadAsync();
-            var account = accounts.Find(item => item.Email == NormalizeEmail(email));
+            var account = await _storage.FindByEmailAsync(NormalizeEmail(email));
             // 未知帳號也做一次密碼驗證，避免快速回應直接透露帳號是否存在。
             var candidate = account ?? new UserAccount("", "", "", DummyHash, DateTimeOffset.MinValue);
             var result = _hasher.VerifyHashedPassword(candidate, candidate.PasswordHash, password);
             if (account is null || result == PasswordVerificationResult.Failed) return null;
             if (result == PasswordVerificationResult.SuccessRehashNeeded)
             {
-                var updated = account with { PasswordHash = _hasher.HashPassword(account, password) };
-                await SaveAsync(accounts.Select(item => item.Id == account.Id ? updated : item).ToList());
-                account = updated;
+                account = account with { PasswordHash = _hasher.HashPassword(account, password) };
+                await _storage.UpdateAsync(account);
             }
             return account;
         }
@@ -67,16 +75,14 @@ public sealed class AccountStore(IConfiguration configuration, IWebHostEnvironme
         await _gate.WaitAsync();
         try
         {
-            var accounts = await ReadAsync();
-            var existing = accounts.Find(account => account.Id == id);
-            if (existing is not null) return existing;
-            if (accounts.Any(account => account.Email == email))
+            if (await _storage.FindByIdAsync(id) is { } existing) return existing;
+            if (await _storage.FindByEmailAsync(email) is not null)
                 throw new InvalidOperationException("The reserved development account email is already in use.");
 
             var account = new UserAccount(id, email, "Development User", "", DateTimeOffset.UtcNow);
             var randomPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
             account = account with { PasswordHash = _hasher.HashPassword(account, randomPassword) };
-            await SaveAsync([.. accounts, account]);
+            await _storage.AddAsync(account);
             return account;
         }
         finally { _gate.Release(); }
@@ -87,43 +93,12 @@ public sealed class AccountStore(IConfiguration configuration, IWebHostEnvironme
         await _gate.WaitAsync();
         try
         {
-            var accounts = await ReadAsync();
-            var account = accounts.Find(item => item.Id == id);
-            if (account is null) return null;
+            if (await _storage.FindByIdAsync(id) is not { } account) return null;
             var updated = account with { Name = name.Trim(), AvatarUrl = avatarUrl };
-            await SaveAsync(accounts.Select(item => item.Id == id ? updated : item).ToList());
+            await _storage.UpdateAsync(updated);
             return updated;
         }
         finally { _gate.Release(); }
-    }
-
-    private async Task<List<UserAccount>> ReadAsync()
-    {
-        if (_accounts is not null) return _accounts;
-        if (!File.Exists(_path)) return _accounts = [];
-        await using var stream = File.OpenRead(_path);
-        return _accounts = await JsonSerializer.DeserializeAsync<List<UserAccount>>(stream)
-            ?? throw new InvalidDataException("Account storage is invalid.");
-    }
-
-    private async Task SaveAsync(List<UserAccount> accounts)
-    {
-        var directory = Path.GetDirectoryName(_path)!;
-        Directory.CreateDirectory(directory);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var temporary = _path + ".tmp";
-        try
-        {
-            await using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                await JsonSerializer.SerializeAsync(stream, accounts);
-                await stream.FlushAsync();
-            }
-            File.Move(temporary, _path, overwrite: true);
-            _accounts = accounts;
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();

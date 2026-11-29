@@ -22,7 +22,7 @@ public interface ITaskService
     Task<CancelTaskResult> CancelPendingTaskAsync(string taskId);
     Task<UpdateTaskScheduleOutcome> UpdateTaskScheduleAsync(string taskId, UpdateTaskScheduleRequest request);
     Task<UpdateTaskPriorityResult> UpdateTaskPriorityAsync(string taskId, UpdateTaskPriorityRequest request);
-    Task<bool> UpdateTaskDispatchAsync(string taskId, bool assigned, string? robotId = null);
-    Task<bool> UpdateTaskStatusAsync(string taskId, RobotTaskStatus status, DateTimeOffset? startedAt = null, DateTimeOffset? finishedAt = null, string? robotId = null);
+    Task<bool> UpdateTaskDispatchAsync(string taskId, bool assigned, string? robotId = null, string source = "ppo");
+    Task<bool> UpdateTaskStatusAsync(string taskId, RobotTaskStatus status, DateTimeOffset? startedAt = null, DateTimeOffset? finishedAt = null, string? robotId = null, string source = "rmf", (double X, double Y)? startPosition = null);
     Task<SimulatedArrivalResult> CompleteSimulatedArrivalAsync(string taskId, string robotId, string source, string destination);
 }

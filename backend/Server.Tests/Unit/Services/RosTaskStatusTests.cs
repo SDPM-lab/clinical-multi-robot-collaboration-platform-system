@@ -35,13 +35,13 @@ public class RosTaskStatusTests
         Assert.Equal(RobotTaskStatus.Pending, task.Status);
         await bridge.ProcessMessageAsync(Dispatch(task.Id, 3));
         Assert.Equal(RobotTaskStatus.Assigned, task.Status);
-        Assert.Equal("robot-a", task.AssignedRobot);
+        Assert.Equal("C01", task.AssignedRobot);
 
         await bridge.ProcessMessageAsync(Summary(task.Id, 1, start, finish));
         Assert.Equal(RobotTaskStatus.Running, task.Status);
         Assert.Equal(start, task.StartedAt);
         Assert.Null(task.FinishedAt); // An active summary's end time is an estimate.
-        Assert.Equal("robot-a", task.AssignedRobot);
+        Assert.Equal("C01", task.AssignedRobot);
         await bridge.ProcessMessageAsync(Dispatch(task.Id, 3));
         await bridge.ProcessMessageAsync(Summary(task.Id, 0, start, finish));
         Assert.Equal(RobotTaskStatus.Running, task.Status);
@@ -123,7 +123,7 @@ public class RosTaskStatusTests
     }
 
     [Theory]
-    [InlineData(3, RobotTaskStatus.Assigned, "robot-a")]
+    [InlineData(3, RobotTaskStatus.Assigned, "C01")]
     [InlineData(4, RobotTaskStatus.Failed, null)]
     public async Task PpoAssignmentUpdatesDispatchedTask(int status, RobotTaskStatus expected, string? expectedRobot)
     {
@@ -160,14 +160,14 @@ public class RosTaskStatusTests
         });
 
         var robots = provider.GetRequiredService<RobotStateStore>();
-        robots.Update("hospital_robot_3", new RobotDto { Id = "robot-hospital_robot_3", X = 4.5, Y = -7.25, LevelName = "L1" });
+        robots.Update("hospital_robot_3", new RobotDto { Id = "M01", X = 4.5, Y = -7.25, LevelName = "L1" });
         await bridge.ProcessMessageAsync(Status(1, false));
         Assert.Equal(RobotTaskStatus.Running, task.Status);
-        Assert.Equal("robot-hospital_robot_3", task.AssignedRobot);
+        Assert.Equal("M01", task.AssignedRobot);
         Assert.NotNull(task.StartedAt);
         Assert.Equal((4.5, -7.25), (task.StartX, task.StartY)); // where the robot set off from
         var started = task.StartedAt;
-        robots.Update("hospital_robot_3", new RobotDto { Id = "robot-hospital_robot_3", X = 9, Y = 9, LevelName = "L1" });
+        robots.Update("hospital_robot_3", new RobotDto { Id = "M01", X = 9, Y = 9, LevelName = "L1" });
         await bridge.ProcessMessageAsync(Status(1, true));
         Assert.Equal((4.5, -7.25), (task.StartX, task.StartY)); // not overwritten later
         Assert.Equal(RobotTaskStatus.Running, task.Status);
@@ -182,21 +182,21 @@ public class RosTaskStatusTests
     {
         using var provider = CreateProvider();
         var robots = provider.GetRequiredService<RobotStateStore>();
-        robots.Update("hospital_robot_3", new RobotDto { Id = "robot-hospital_robot_3", X = 0, Y = 0, LevelName = "L1" });
+        robots.Update("hospital_robot_3", new RobotDto { Id = "M01", X = 0, Y = 0, LevelName = "L1" });
         using var bridge = new RosBridgeTestService(NullLogger<RosBridgeTestService>.Instance,
             new ConfigurationBuilder().Build(), robots, provider.GetRequiredService<IServiceScopeFactory>());
         var poses = Enumerable.Range(0, 200).Select(i => new { pose = new { position = new { x = i * 0.1, y = -2.0, z = 0.0 } } });
         await bridge.ProcessMessageAsync(JsonSerializer.Serialize(new { op = "publish", topic = "/hospital_robot_3/plan", msg = new { header = new { frame_id = "map" }, poses } }));
 
-        var path = robots.GetAll().Single(robot => robot.Id == "robot-hospital_robot_3").PlannedPath;
+        var path = robots.GetAll().Single(robot => robot.Id == "M01").PlannedPath;
         Assert.NotNull(path);
         Assert.Equal(60, path!.Length);
         Assert.Equal(new[] { 0.0, -2.0 }, path[0]);
         Assert.Equal(new[] { 19.9, -2.0 }, path[^1]);
-        Assert.Null(robots.GetAll().Single(robot => robot.Id == "robot-a").PlannedPath);
+        Assert.Null(robots.GetAll().Single(robot => robot.Id == "C01").PlannedPath);
 
         await bridge.ProcessMessageAsync(JsonSerializer.Serialize(new { op = "publish", topic = "/hospital_robot_3/plan", msg = new { poses = Array.Empty<object>() } }));
-        Assert.Null(robots.GetAll().Single(robot => robot.Id == "robot-hospital_robot_3").PlannedPath);
+        Assert.Null(robots.GetAll().Single(robot => robot.Id == "M01").PlannedPath);
     }
 
     private static string Summary(string id, int state, DateTimeOffset start, DateTimeOffset finish)

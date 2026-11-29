@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Server.Services;
@@ -64,6 +65,19 @@ builder.Services.AddRateLimiter(options =>
 });
 
 builder.Services.AddHttpClient();
+// PostgreSQL。開發環境透過本機 Unix socket 以作業系統帳號登入（peer 驗證），不需要密碼。
+var mediSyncConnection = builder.Configuration.GetConnectionString("MediSync");
+if (!string.IsNullOrWhiteSpace(mediSyncConnection))
+{
+    builder.Services.AddDbContextFactory<Server.Data.MediSyncDbContext>(options =>
+        options.UseNpgsql(mediSyncConnection).UseSnakeCaseNamingConvention());
+    builder.Services.AddSingleton<ITaskPersistence, Server.Data.EfTaskPersistence>();
+}
+else
+{
+    // 未設定資料庫：任務只存在記憶體（例如測試）。
+    builder.Services.AddSingleton<ITaskPersistence, NullTaskPersistence>();
+}
 builder.Services.AddSingleton<TaskStore>();
 builder.Services.AddScoped<ITaskDispatcher, HttpTaskDispatcher>();
 builder.Services.AddScoped<RosTaskStatusHandler>();
@@ -88,6 +102,18 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+// 資料庫初始化（migration + 匯入舊帳號）。開發環境每次啟動自動執行；
+// `--init-database` 只執行初始化後結束，供第一次建立資料庫使用。
+if (!string.IsNullOrWhiteSpace(mediSyncConnection) && (app.Environment.IsDevelopment() || args.Contains("--init-database")))
+    await Server.Data.DatabaseInitializer.InitializeAsync(app.Services, app.Logger);
+if (args.Contains("--init-database")) return;
+// 從資料庫載回任務，後端重啟不會遺失。
+if (!string.IsNullOrWhiteSpace(mediSyncConnection))
+{
+    var loaded = await app.Services.GetRequiredService<TaskStore>().LoadAsync();
+    app.Logger.LogInformation("Loaded {Count} task(s) from the database", loaded);
+}
 
 app.UseExceptionHandler(handler => handler.Run(async context =>
 {

@@ -23,21 +23,21 @@ public class TaskServiceTests
         task.ScheduledAt = DateTimeOffset.UtcNow.AddSeconds(-1);
         await service.SimulateDueTasksAsync(robots, default);
         Assert.Equal(RobotTaskStatus.Assigned, task.Status);
-        Assert.Equal("robot-a", task.AssignedRobot);
+        Assert.Equal("C01", task.AssignedRobot);
         Assert.True(task.IsSimulated);
         await service.SimulateDueTasksAsync(robots, default);
         Assert.Equal(RobotTaskStatus.Running, task.Status);
         Assert.NotNull(task.StartedAt);
         Assert.All(robots.GetAll(), robot => Assert.False(robot.HasTelemetry));
         Assert.Equal(SimulatedArrivalResult.Forbidden,
-            await service.CompleteSimulatedArrivalAsync(task.Id, "robot-a", "pharmacy", "reception_back"));
+            await service.CompleteSimulatedArrivalAsync(task.Id, "C01", "pharmacy", "reception_back"));
         Assert.Equal(RobotTaskStatus.Running, task.Status);
         Assert.Equal(SimulatedArrivalResult.Success,
-            await service.CompleteSimulatedArrivalAsync(task.Id, "robot-a", "pharmacy", "ward_a_1"));
+            await service.CompleteSimulatedArrivalAsync(task.Id, "C01", "pharmacy", "ward_a_1"));
         Assert.Equal(RobotTaskStatus.Completed, task.Status);
         Assert.NotNull(task.FinishedAt);
         Assert.Equal(SimulatedArrivalResult.Forbidden,
-            await service.CompleteSimulatedArrivalAsync(task.Id, "robot-a", "pharmacy", "ward_a_1"));
+            await service.CompleteSimulatedArrivalAsync(task.Id, "C01", "pharmacy", "ward_a_1"));
     }
     [Fact]
     public async Task FutureTaskIsAssignedImmediatelyButDoesNotStartEarly()
@@ -48,18 +48,18 @@ public class TaskServiceTests
             ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
         await service.SimulateDueTasksAsync(robots, default);
         Assert.Equal(RobotTaskStatus.Assigned, task.Status);
-        Assert.Equal("robot-a", task.AssignedRobot);
+        Assert.Equal("C01", task.AssignedRobot);
         Assert.Null(task.StartedAt);
         await service.SimulateDueTasksAsync(robots, default);
         Assert.Equal(RobotTaskStatus.Assigned, task.Status);
         Assert.Null(task.StartedAt);
     }
     [Theory]
-    [InlineData(TaskType.WasteTransport, "robot-a")]
-    [InlineData(TaskType.ClothesCollection, "robot-a")]
-    [InlineData(TaskType.MedicationDelivery, "robot-hospital_robot_3")]
-    [InlineData(TaskType.SpecimenDelivery, "robot-hospital_robot_3")]
-    [InlineData(TaskType.WardService, "robot-hospital_robot_5")]
+    [InlineData(TaskType.WasteTransport, "C01")]
+    [InlineData(TaskType.ClothesCollection, "C01")]
+    [InlineData(TaskType.MedicationDelivery, "M01")]
+    [InlineData(TaskType.SpecimenDelivery, "M01")]
+    [InlineData(TaskType.WardService, "W01")]
     public async Task SimulationUsesCompatibleRobotProfile(TaskType type, string expectedRobot)
     {
         var service = CreateService();
@@ -129,24 +129,29 @@ public class TaskServiceTests
     }
 
     [Fact]
-    public async Task WorkerDispatchesNewTasksOnceAndPreventsEditingAfterDispatch()
+    public async Task WorkerWaitsUntilScheduledTimeAndDispatchesDueTasksOnlyOnce()
     {
         var factory = new RecordingHttpClientFactory();
         var service = new TaskService(new TaskStore(), new HttpTaskDispatcher(factory, DispatchConfiguration(), NullLogger<HttpTaskDispatcher>.Instance), NullLogger<TaskService>.Instance);
         var initial = DateTimeOffset.UtcNow.AddHours(1);
         await service.CreateTaskAsync(new() { Source = "pharmacy", Destination = "ward_a", ScheduledAt = initial });
         await service.DispatchDueTasksAsync(default);
-        Assert.Equal(1, factory.Requests);
+        Assert.Equal(0, factory.Requests);
         var task = Assert.Single(await service.GetTasksAsync(), t => t.ScheduledAt == initial);
+        Assert.False(task.Dispatched);
+        var cancelled = await service.CreateTaskAsync(new() { ScheduledAt = initial });
+        Assert.Equal(CancelTaskResult.Success, await service.CancelPendingTaskAsync(cancelled.Id));
+        Assert.Equal(RobotTaskStatus.Cancelled, cancelled.Status);
+        cancelled.ScheduledAt = DateTimeOffset.UtcNow.AddSeconds(-1);
         task.ScheduledAt = DateTimeOffset.UtcNow.AddSeconds(-1);
         await service.DispatchDueTasksAsync(default);
         await service.DispatchDueTasksAsync(default);
         Assert.Equal(1, factory.Requests);
         Assert.Equal(RobotTaskStatus.Pending, task.Status);
         Assert.True(task.Dispatched);
-        Assert.True(await service.UpdateTaskDispatchAsync(task.Id, assigned: true, robotId: "robot-a"));
+        Assert.True(await service.UpdateTaskDispatchAsync(task.Id, assigned: true, robotId: "C01"));
         Assert.Equal(RobotTaskStatus.Assigned, task.Status);
-        Assert.Equal("robot-a", task.AssignedRobot);
+        Assert.Equal("C01", task.AssignedRobot);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateTaskScheduleAsync(task.Id,
             new() { ScheduledAt = DateTimeOffset.UtcNow.AddHours(2) }));
         Assert.Equal(DeleteTaskResult.Forbidden, await service.DeleteTaskAsync(task.Id));
@@ -192,9 +197,9 @@ public class TaskServiceTests
     {
         var service = CreateService();
         var task = await service.CreateTaskAsync(new() {
-            RobotId = "robot-a", ScheduledAt = DateTimeOffset.UtcNow.AddHours(1)
+            RobotId = "C01", ScheduledAt = DateTimeOffset.UtcNow.AddHours(1)
         });
-        Assert.Equal("robot-a", task.RequestedRobotId);
+        Assert.Equal("C01", task.RequestedRobotId);
         Assert.Null(task.AssignedRobot);
         Assert.Equal(RobotTaskStatus.Pending, task.Status);
     }
@@ -207,10 +212,12 @@ public class TaskServiceTests
         var sent = await service.CreateTaskAsync(new() { Source = "pharmacy", Destination = "ward_a", ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
         var assigned = await service.CreateTaskAsync(new() { Source = "ward_a", Destination = "lab", ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
         var running = await service.CreateTaskAsync(new() { Source = "pharmacy", Destination = "lab", ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
+        foreach (var task in new[] { sent, assigned, running })
+            task.ScheduledAt = DateTimeOffset.UtcNow.AddSeconds(-1);
         await service.DispatchDueTasksAsync(default);
         Assert.Equal(3, factory.Requests);
-        Assert.True(await service.UpdateTaskDispatchAsync(assigned.Id, true, "robot-a"));
-        Assert.True(await service.UpdateTaskStatusAsync(running.Id, RobotTaskStatus.Running, robotId: "robot-b"));
+        Assert.True(await service.UpdateTaskDispatchAsync(assigned.Id, true, "C01"));
+        Assert.True(await service.UpdateTaskStatusAsync(running.Id, RobotTaskStatus.Running, robotId: "C02"));
 
         var (requeued, failed) = await service.RecoverAfterDispatcherRestartAsync(default);
 
@@ -313,7 +320,7 @@ public class TaskServiceTests
         Assert.Equal(RobotTaskStatus.Pending, task.Status);
         Assert.Null(task.StartedAt);
         Assert.Null(task.FinishedAt);
-        Assert.True(await service.UpdateTaskDispatchAsync(task.Id, assigned: true, robotId: "robot-a"));
+        Assert.True(await service.UpdateTaskDispatchAsync(task.Id, assigned: true, robotId: "C01"));
         Assert.Equal(RobotTaskStatus.Assigned, task.Status);
     }
 
@@ -323,7 +330,7 @@ public class TaskServiceTests
         var factory = new RecordingHttpClientFactory();
         var service = new TaskService(new TaskStore(), new HttpTaskDispatcher(factory, DispatchConfiguration(), NullLogger<HttpTaskDispatcher>.Instance), NullLogger<TaskService>.Instance);
         var task = await service.CreateTaskAsync(new() { ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
-        Assert.False(await service.UpdateTaskDispatchAsync(task.Id, assigned: true, robotId: "robot-a"));
+        Assert.False(await service.UpdateTaskDispatchAsync(task.Id, assigned: true, robotId: "C01"));
         task.ScheduledAt = DateTimeOffset.UtcNow.AddSeconds(-1);
         await service.DispatchDueTasksAsync(default);
         Assert.True(await service.UpdateTaskDispatchAsync(task.Id, assigned: false));
@@ -383,7 +390,7 @@ public class TaskServiceTests
         var service = new TaskService(new TaskStore(), new HttpTaskDispatcher(new RecordingHttpClientFactory(),
             new ConfigurationBuilder().Build(), NullLogger<HttpTaskDispatcher>.Instance), NullLogger<TaskService>.Instance);
         var task = await service.CreateTaskAsync(new() { Source = "pharmacy", Destination = "lab", RobotId = "preferred", Note = "handoff", ScheduledAt = DateTimeOffset.UtcNow.AddHours(1) });
-        await service.UpdateTaskStatusAsync(task.Id, RobotTaskStatus.Assigned, robotId: "robot-a");
+        await service.UpdateTaskStatusAsync(task.Id, RobotTaskStatus.Assigned, robotId: "C01");
         Assert.Equal(CancelTaskResult.Forbidden, await service.CancelPendingTaskAsync(task.Id));
         var result = await service.UpdateTaskScheduleAsync(task.Id, new() { ScheduledAt = DateTimeOffset.UtcNow.AddHours(2) });
         Assert.Equal(UpdateTaskScheduleResult.Success, result.Result);

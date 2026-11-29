@@ -305,14 +305,14 @@ public class RosBridgeTestService : BackgroundService
             if (topic == "/task_summaries")
             {
                 using var scope = _scopeFactory.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleAsync(root.GetProperty("msg"));
+                await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleAsync(root.GetProperty("msg"), "rmf");
                 return;
             }
             if (topic == "/dispatch_states")
             {
                 using var scope = _scopeFactory.CreateScope();
                 if (_acceptLegacyRmfDispatchReports)
-                    await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleDispatchAsync(root.GetProperty("msg"));
+                    await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleDispatchAsync(root.GetProperty("msg"), "rmf");
                 return;
             }
 
@@ -331,7 +331,7 @@ public class RosBridgeTestService : BackgroundService
                     return;
                 using var statusDocument = JsonDocument.Parse(statusData.GetString()!);
                 using var scope = _scopeFactory.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleAsync(statusDocument.RootElement);
+                await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleAsync(statusDocument.RootElement, "ppo");
                 return;
             }
 

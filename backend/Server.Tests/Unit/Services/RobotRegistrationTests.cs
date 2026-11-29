@@ -14,9 +14,9 @@ public class RobotRegistrationTests
         Assert.Equal(7, robots.Count);
         Assert.Equal(7, robots.Select(robot => robot.Id).Distinct().Count());
         Assert.All(robots, robot => { Assert.False(robot.HasTelemetry); Assert.Equal("離線",robot.Status); Assert.Equal("L1",robot.LevelName); });
-        Assert.Equal("robot-a", store.GetMapping("hospital_robot_1")!.Value.Id);
-        Assert.Equal("robot-b", store.GetMapping("hospital_robot_2")!.Value.Id);
-        Assert.Equal("robot-hospital_robot_7", store.GetMapping("hospital_robot_7")!.Value.Id);
+        Assert.Equal("C01", store.GetMapping("hospital_robot_1")!.Value.Id);
+        Assert.Equal("C02", store.GetMapping("hospital_robot_2")!.Value.Id);
+        Assert.Equal("W03", store.GetMapping("hospital_robot_7")!.Value.Id);
         Assert.Equal(new[] { "clean", "clean", "medical", "medical", "ward", "ward", "ward" },
             store.GetRegistrations().Select(registration => registration.RobotType));
         Assert.Equal(new[] { "C01", "C02", "M01", "M02", "W01", "W02", "W03" },
@@ -28,8 +28,8 @@ public class RobotRegistrationTests
             Assert.Equal("agibot_g1_description", registration.DescriptionPackage);
             Assert.Equal(2, registration.Capabilities?.Length);
         });
-        Assert.Equal(new[] { "robot-a", "robot-b", "robot-hospital_robot_3", "robot-hospital_robot_4",
-                "robot-hospital_robot_5", "robot-hospital_robot_6", "robot-hospital_robot_7" },
+        Assert.Equal(new[] { "C01", "C02", "M01", "M02",
+                "W01", "W02", "W03" },
             store.GetAllMappings().Select(mapping => mapping.Id));
     }
 

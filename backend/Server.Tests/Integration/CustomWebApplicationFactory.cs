@@ -40,6 +40,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 ["RosBridge:Url"] = "ws://127.0.0.1:1/unreachable-in-tests",
                 ["Cors:Origins:0"] = "http://localhost:5173",
                 ["Auth:DataDirectory"] = AuthDataDirectory,
+                // Never touch the developer's real database from tests.
+                ["ConnectionStrings:MediSync"] = "",
             });
         });
     }

@@ -4,8 +4,8 @@ namespace Server.Services.Tasks;
 
 // 定期讀取派工橋接器 /api/health 的 boot_id。模擬每次啟動都會產生新的 boot_id；
 // 一旦變更，代表 PPO 與 RMF 已遺失先前的任務，交由 TaskService 退回待派遣。
-// 後端剛啟動時只記錄第一次看到的 boot_id，不視為重啟。
-// TODO: 改用資料庫保存任務後，也要一併保存最後的 boot_id，後端重啟時才能比對。
+// 最後看到的 boot_id 保存在 system_state，後端重啟後仍可比對，
+// 因此後端停機期間發生的模擬重啟也能被發現。未設定資料庫時只保存在記憶體。
 public sealed class DispatcherRestartWatcher(
     IServiceScopeFactory scopeFactory,
     IHttpClientFactory httpClientFactory,
@@ -13,6 +13,7 @@ public sealed class DispatcherRestartWatcher(
     ILogger<DispatcherRestartWatcher> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
+    internal const string BootIdKey = "dispatcher_boot_id";
     private string? _lastBootId;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -20,6 +21,8 @@ public sealed class DispatcherRestartWatcher(
         var healthUrl = HealthUrl(configuration["TaskDispatch:Endpoint"]);
         if (healthUrl is null) return;
 
+        var persistence = scopeFactory.CreateScope().ServiceProvider.GetRequiredService<TaskStore>().Persistence;
+        _lastBootId = await persistence.GetStateAsync(BootIdKey, stoppingToken);
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
@@ -34,6 +37,7 @@ public sealed class DispatcherRestartWatcher(
                     "Task dispatcher restarted (boot {Previous} -> {Current}); requeued {Requeued} task(s), failed {Failed} interrupted task(s)",
                     _lastBootId, bootId, requeued, failed);
             }
+            if (bootId != _lastBootId) await persistence.SetStateAsync(BootIdKey, bootId, stoppingToken);
             _lastBootId = bootId;
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
