@@ -28,7 +28,7 @@ export const routeVisualConfig = Object.freeze({
 })
 export const routeLayerY = Object.freeze(Object.fromEntries(Array.from({length:7},(_,index)=>[
   [`R${String(index+1).padStart(2,'0')}`, Number((0.031+index*0.003).toFixed(3))],
-  [index===0?'robot-a':index===1?'robot-b':`robot-hospital_robot_${index+1}`, Number((0.031+index*0.003).toFixed(3))],
+  [['C01','C02','M01','M02','W01','W02','W03'][index], Number((0.031+index*0.003).toFixed(3))],
 ]).flat()))
 export const priorityOrder = Object.freeze({ emergency: 0, high: 1, normal: 2, low: 3 })
 

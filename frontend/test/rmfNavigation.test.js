@@ -283,16 +283,16 @@ it('animates only simulated preview robots and keeps progress through polling',(
  const layer=new RmfNavigationLayer({data:navigation,parent:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),routes:[],showRobotModels:false})
  try {
   const waypoints=['ward_a_1','ward_b_2'].map(name=>navigation.namedWaypoints.find(point=>point.name===name))
-  const route={id:'task-1',robotId:'robot-a',isSimulated:true,vertexIds:waypoints.map(point=>point.id)}
-  const preview={id:'robot-a',hasPose:true,positionSource:'preview',x:waypoints[0].x,y:waypoints[0].y,yaw:0,state:'offline'}
+  const route={id:'task-1',robotId:'C01',isSimulated:true,vertexIds:waypoints.map(point=>point.id)}
+  const preview={id:'C01',hasPose:true,positionSource:'preview',x:waypoints[0].x,y:waypoints[0].y,yaw:0,state:'offline'}
   layer.setLiveRobots([preview],[route])
-  const controller=layer.robotControllers.get('robot-a')
+  const controller=layer.robotControllers.get('C01')
   const initial=controller.wrapper.position.clone()
   layer.update(1)
   const afterMove=controller.wrapper.position.clone()
   expect(afterMove.distanceTo(initial)).toBeGreaterThan(0)
   layer.setLiveRobots([preview],[route])
-  expect(layer.robotControllers.get('robot-a')).toBe(controller)
+  expect(layer.robotControllers.get('C01')).toBe(controller)
   expect(controller.wrapper.position.equals(afterMove)).toBe(true)
   const actual={...preview,positionSource:undefined,hasTelemetry:true,x:4,y:5}
   layer.setLiveRobots([actual],[route])

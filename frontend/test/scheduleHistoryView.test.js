@@ -12,7 +12,7 @@ vi.mock('@/data/scheduleHistorySource.js',()=>({createHistorySource:()=>computed
 
 const makeHistoryEvents=()=>{
  const today=dayKey(new Date()),yesterday=addDays(today,-1)
- const make=(id,date,start,end,status,priority,routeCoordinates)=>({id,taskId:`H${id}`,title:'藥品配送',robotId:'robot-a',robotName:'C01',start:`${date}T${start}`,end:`${date}T${end}`,startLocation:'Pharmacy',endLocation:'Nurse Reception',status,priority,routeCoordinates,requiredCapabilities:['Navigation','medication_delivery'],note:'Keep refrigerated',createdAt:`${date}T07:00:00`})
+ const make=(id,date,start,end,status,priority,routeCoordinates)=>({id,taskId:`H${id}`,title:'藥品配送',robotId:'C01',robotName:'C01',start:`${date}T${start}`,end:`${date}T${end}`,startLocation:'Pharmacy',endLocation:'Nurse Reception',status,priority,routeCoordinates,requiredCapabilities:['Navigation','medication_delivery'],note:'Keep refrigerated',createdAt:`${date}T07:00:00`})
  return [
   make('001',today,'10:00:00','10:35:00','completed','high',[[180,330],[530,270]]),
   make('002',today,'09:00:00','09:35:00','cancelled','normal',[[250,270],[570,440]]),
@@ -23,13 +23,13 @@ const makeHistoryEvents=()=>{
 }
 
 const makeRobotRoster=()=>[
- {id:'robot-a',name:'C01',robotType:'clean'},
- {id:'robot-b',name:'C02',robotType:'clean'},
- {id:'robot-hospital_robot_3',name:'M01',robotType:'medical'},
- {id:'robot-hospital_robot_4',name:'M02',robotType:'medical'},
- {id:'robot-hospital_robot_5',name:'W01',robotType:'ward'},
- {id:'robot-hospital_robot_6',name:'W02',robotType:'ward'},
- {id:'robot-hospital_robot_7',name:'W03',robotType:'ward'},
+ {id:'C01',name:'C01',robotType:'clean'},
+ {id:'C02',name:'C02',robotType:'clean'},
+ {id:'M01',name:'M01',robotType:'medical'},
+ {id:'M02',name:'M02',robotType:'medical'},
+ {id:'W01',name:'W01',robotType:'ward'},
+ {id:'W02',name:'W02',robotType:'ward'},
+ {id:'W03',name:'W03',robotType:'ward'},
 ]
 
 beforeEach(()=>{historyControl.events=makeHistoryEvents();historyControl.robots=makeRobotRoster();vi.stubGlobal('ResizeObserver',class{observe(){} disconnect(){}})})
@@ -143,8 +143,8 @@ describe('schedule history dashboard',()=>{
  it('shows the seven registered backend robots and filters using their backend IDs',async()=>{
   const today=dayKey(new Date())
   historyControl.events=[
-   {...makeHistoryEvents()[0],id:'robot-a-task',robotId:'robot-a',start:`${today}T10:00:00`,end:`${today}T10:35:00`},
-   {...makeHistoryEvents()[0],id:'robot-m01-task',taskId:'HM01',robotId:'robot-hospital_robot_3',robotName:'M01',start:`${today}T09:00:00`,end:`${today}T09:35:00`},
+   {...makeHistoryEvents()[0],id:'robot-a-task',robotId:'C01',start:`${today}T10:00:00`,end:`${today}T10:35:00`},
+   {...makeHistoryEvents()[0],id:'robot-m01-task',taskId:'HM01',robotId:'M01',robotName:'M01',start:`${today}T09:00:00`,end:`${today}T09:35:00`},
   ]
   const wrapper=await ready()
   await wrapper.get('.icon-control').trigger('click')

@@ -39,7 +39,7 @@ describe('task dispatch workspace',()=>{
     await flushPromises()
     expect(wrapper.findAll('.schedule-item')).toHaveLength(2)
     expect(wrapper.get('[data-status=delayed]').text()).toContain('已延遲')
-    taskApi.getTasks.mockResolvedValue([{...task,status:'assigned',robotId:'robot-a'}])
+    taskApi.getTasks.mockResolvedValue([{...task,status:'assigned',robotId:'C01'}])
     await vi.advanceTimersByTimeAsync(5000)
     await flushPromises()
     expect(wrapper.find('[data-status=delayed]').exists()).toBe(false)
