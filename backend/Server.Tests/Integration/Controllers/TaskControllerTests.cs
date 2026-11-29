@@ -54,7 +54,7 @@ public class TaskControllerTests(CustomWebApplicationFactory factory) : IClassFi
         using var scope = factory.Services.CreateScope();
         var tasks = scope.ServiceProvider.GetRequiredService<ITaskService>();
         var task = await tasks.CreateTaskAsync(new() { ScheduledAt = DateTimeOffset.UtcNow.AddDays(1) });
-        await tasks.UpdateTaskStatusAsync(task.Id, status, robotId: "robot-a");
+        await tasks.UpdateTaskStatusAsync(task.Id, status, robotId: "C01");
         Assert.Equal(HttpStatusCode.Conflict, (await client.PatchAsync($"/api/v1/task/{task.Id}/abort", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/api/v1/task/{task.Id}")).StatusCode);
         Assert.Equal(status, task.Status);
