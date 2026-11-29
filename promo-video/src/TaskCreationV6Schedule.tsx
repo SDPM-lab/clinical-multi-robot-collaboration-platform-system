@@ -25,11 +25,11 @@ export const ScheduleTitle=({x=300,y=105,size=41,mask=0}:{x?:number;y?:number;si
     Flexible <span style={{color:"#d65c1c"}}>scheduling.</span>
   </div>;
 
-export const ScheduleMeta=({editing=false,opacity=1}:{editing?:boolean;opacity?:number})=>
+export const ScheduleMeta=({editing=false,opacity=1,taskCount=v6Rows.length}:{editing?:boolean;opacity?:number;taskCount?:number})=>
   <div style={{position:"absolute",left:300,top:166,width:1320,height:56,display:"flex",alignItems:"center",
     justifyContent:"space-between",borderBottom:"1px solid #e7ded6",opacity}}>
     <div style={{display:"flex",alignItems:"baseline",gap:19}}>
-      <strong style={{fontSize:24}}>Daily tasks</strong><span style={{fontSize:18,color:"#65574d"}}>November 21, 2026 · {v6Rows.length} tasks</span>
+      <strong style={{fontSize:24}}>Daily tasks</strong><span style={{fontSize:18,color:"#65574d"}}>November 21, 2026 · {taskCount} tasks</span>
     </div>
     <div style={{display:"grid",placeItems:"center",width:42,height:34,border:"1px solid #ddbcaa",
       borderRadius:8,background:editing?"#ffecdf":"#fff",color:editing?"#a84c22":"#70584b"}}>

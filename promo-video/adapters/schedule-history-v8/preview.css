@@ -1,0 +1,12 @@
+/* Film-only framing, with the original Vue components and component styles. */
+.schedule-history-page .history-stats { transform-style: preserve-3d; }
+.schedule-history-page .history-metric,
+.schedule-history-page .history-metric::before,
+.schedule-history-page .history-row { animation: none; transition: none; }
+.schedule-history-page .history-metric.is-selected::before { animation: none; }
+.schedule-history-page .history-side-column { min-width: 0; overflow: hidden; }
+.schedule-history-page .history-list-scroll { scrollbar-gutter: stable; }
+body:not([data-selected]) .history-row.is-selected { background: transparent; }
+body:not([data-selected]) .history-row.is-selected::before { visibility: hidden; }
+#film-cursor { position: absolute; z-index: 5; width: 32px; height: 38px; pointer-events: none; opacity: 0; }
+#film-cursor svg { display: block; width: 100%; height: 100%; }

@@ -1,3 +1,15 @@
+import { MediSyncEcosystemFinaleV7, MediSyncEcosystemFinaleV8 } from "./MediSyncEcosystemFinaleV7";
+import { MediSyncEcosystemFinaleV2 } from "./MediSyncEcosystemFinaleV2";
+import { MediSyncEcosystemFinaleV3 } from "./MediSyncEcosystemFinaleV3";
+import { MediSyncEcosystemFinaleV4 } from "./MediSyncEcosystemFinaleV4";
+import { MediSyncEcosystemFinaleV5 } from "./MediSyncEcosystemFinaleV5";
+import { MediSyncEcosystemFinaleV6 } from "./MediSyncEcosystemFinaleV6";
+import { MediSyncValuesPhaseV1 } from "./MediSyncValuesPhaseV1";
+import { ScheduleHistoryPhaseV2 } from "./ScheduleHistoryPhaseV2";
+import { ScheduleHistoryPhaseV3 } from "./ScheduleHistoryPhaseV3";
+import { ScheduleHistoryPhaseV4 } from "./ScheduleHistoryPhaseV4";
+import { ScheduleHistoryPhaseV8, ScheduleHistoryPhaseV9 } from "./ScheduleHistoryPhaseV8";
+import { ScheduleHistoryPhaseV7Previous } from "./ScheduleHistoryPhaseV7Previous";
 import { ScheduleHistoryPhaseV6 } from "./ScheduleHistoryPhaseV6";
 import { ScheduleHistoryPhaseV7 } from "./ScheduleHistoryPhaseV7";
 import { ScheduleHistoryPhaseV1 } from "./ScheduleHistoryPhaseV1";
@@ -16,7 +28,8 @@ import { RobotStatusPhaseV3 } from "./RobotStatusPhaseV3";
 import { RobotStatusPhaseV2 } from "./RobotStatusPhaseV2";
 import { RobotStatusPhaseV1 } from "./RobotStatusPhaseV1";
 import { LiveMapPhaseV3_3 } from "./LiveMapPhaseV3_3";
-import { TaskCreationPhaseVNext } from "./TaskCreationPhaseVNext";
+import { cancelDuration } from "./TaskDispatchCancelInteraction";
+import { TaskCreationPhaseVNext, TaskDispatchPhase_CancelUpdate } from "./TaskCreationPhaseVNext";
 import { LiveMapPhaseV3_2 } from "./LiveMapPhaseV3_2";
 import { LiveMapPhaseV3_1 } from "./LiveMapPhaseV3_1";
 import { LiveMapPhaseV3 } from "./LiveMapPhaseV3";
@@ -47,7 +60,7 @@ import { DashboardRevealV5 } from "./DashboardRevealV5";
 import { DashboardRevealV4 } from "./DashboardRevealV4";
 import { DashboardRevealV3 } from "./DashboardRevealV3";
 import { MyComposition } from "./Composition";
-import { Composition } from "remotion";
+import { Composition, Folder } from "remotion";
 import { DashboardRevealV2 } from "./DashboardRevealV2";
 import { DashboardReveal } from "./DashboardReveal";
 
@@ -55,11 +68,27 @@ export const RemotionRoot: React.FC = () => {
   return (
     <>
       <MyComposition />
+      <Folder name="Brand-Finale">
+        <Composition id="MediSyncEcosystemFinaleV2" component={MediSyncEcosystemFinaleV2} width={1920} height={1080} fps={30} durationInFrames={330} />
+        <Composition id="MediSyncEcosystemFinaleV3" component={MediSyncEcosystemFinaleV3} width={1920} height={1080} fps={30} durationInFrames={330} />
+        <Composition id="MediSyncEcosystemFinaleV4" component={MediSyncEcosystemFinaleV4} width={1920} height={1080} fps={30} durationInFrames={330} />
+        <Composition id="MediSyncEcosystemFinaleV5" component={MediSyncEcosystemFinaleV5} width={1920} height={1080} fps={30} durationInFrames={330} />
+        <Composition id="MediSyncEcosystemFinaleV6" component={MediSyncEcosystemFinaleV6} width={1920} height={1080} fps={30} durationInFrames={360} />
+        <Composition id="MediSyncEcosystemFinaleV7" component={MediSyncEcosystemFinaleV7} width={1920} height={1080} fps={30} durationInFrames={240} />
+        <Composition id="MediSyncEcosystemFinaleV8" component={MediSyncEcosystemFinaleV8} width={1920} height={1080} fps={30} durationInFrames={240} />
+      </Folder>
+      <Composition id="MediSyncValuesPhaseV1" component={MediSyncValuesPhaseV1} width={1920} height={1080} fps={30} durationInFrames={120} />
       <Composition id="RobotStatusPhaseV13" component={RobotStatusPhaseV13} width={1920} height={1080} fps={30} durationInFrames={345} />
       <Composition id="RobotStatusPhaseV14" component={RobotStatusPhaseV14} width={1920} height={1080} fps={30} durationInFrames={330} />
       <Composition id="ScheduleHistoryPhaseV1" component={ScheduleHistoryPhaseV1} width={1920} height={1080} fps={30} durationInFrames={360} />
+      <Composition id="ScheduleHistoryPhaseV2" component={ScheduleHistoryPhaseV2} width={1920} height={1080} fps={30} durationInFrames={360} />
+      <Composition id="ScheduleHistoryPhaseV3" component={ScheduleHistoryPhaseV3} width={1920} height={1080} fps={30} durationInFrames={360} />
+      <Composition id="ScheduleHistoryPhaseV4" component={ScheduleHistoryPhaseV4} width={1920} height={1080} fps={30} durationInFrames={420} />
       <Composition id="ScheduleHistoryPhaseV6" component={ScheduleHistoryPhaseV6} width={1920} height={1080} fps={30} durationInFrames={420} />
       <Composition id="ScheduleHistoryPhaseV7" component={ScheduleHistoryPhaseV7} width={1920} height={1080} fps={30} durationInFrames={420} />
+      <Composition id="ScheduleHistoryPhaseV8" component={ScheduleHistoryPhaseV8} width={1920} height={1080} fps={30} durationInFrames={420} />
+      <Composition id="ScheduleHistoryPhaseV9" component={ScheduleHistoryPhaseV9} width={1920} height={1080} fps={30} durationInFrames={450} />
+      <Composition id="ScheduleHistoryPhaseV7Previous" component={ScheduleHistoryPhaseV7Previous} width={1920} height={1080} fps={30} durationInFrames={420} />
       <Composition id="RobotStatusPhaseV12" component={RobotStatusPhaseV12} width={1920} height={1080} fps={30} durationInFrames={330} />
       <Composition id="RobotStatusPhaseV11" component={RobotStatusPhaseV11} width={1920} height={1080} fps={30} durationInFrames={240} />
       <Composition id="RobotStatusPhaseV10" component={RobotStatusPhaseV10} width={1920} height={1080} fps={30} durationInFrames={195} />
@@ -104,8 +133,10 @@ export const RemotionRoot: React.FC = () => {
         width={1920} height={1080} fps={30} durationInFrames={6} />
       <Composition id="PPOSchedulingPrototype" component={PPOSchedulingPrototype}
         width={1920} height={1080} fps={30} durationInFrames={360} />
-      <Composition id="Phase2" component={TaskCreationPhaseVNext}
+      <Composition id="TaskCreationPrototypeV11" component={TaskCreationPhaseVNext}
         width={1920} height={1080} fps={30} durationInFrames={495} />
+      <Composition id="Phase2" component={TaskDispatchPhase_CancelUpdate}
+        width={1920} height={1080} fps={30} durationInFrames={cancelDuration} />
       <Composition id="TaskCreationPrototypeV10" component={TaskCreationPrototypeV10}
         width={1920} height={1080} fps={30} durationInFrames={495} />
       <Composition id="TaskCreationPrototypeV9" component={TaskCreationPrototypeV9}
