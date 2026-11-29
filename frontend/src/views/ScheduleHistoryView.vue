@@ -218,7 +218,7 @@ onBeforeUnmount(()=>{clearInterval(historyRefreshTimer);loadGeneration++;documen
                   <span class="row-identity"><strong>{{translateTask(event.title)}}</strong><small class="row-task-id">{{event.taskId}}</small></span>
                   <span class="row-time"><span class="row-start">{{time(event.backendRecord ? event.startedAt : event.start)}}</span><span class="time-arrow">–</span><span class="row-end">{{time(event.backendRecord ? event.finishedAt : event.end)}}</span></span>
                   <span class="delay-label">{{delay(event)}}</span>
-                  <span class="robot-label">{{event.robotId?robotDisplayCode(event.robotId):t('dispatch.unassigned')}}<small v-if="event.robotName && event.robotName!==robotDisplayCode(event.robotId)">{{event.robotName}}</small></span>
+                  <span class="robot-label" :title="event.robotId ? undefined : t('dispatch.unassigned')"><span v-if="event.robotId">{{robotDisplayCode(event.robotId)}}</span><span v-else :aria-label="t('dispatch.unassigned')">—</span><small v-if="event.robotId && event.robotName && event.robotName!==robotDisplayCode(event.robotId)">{{event.robotName}}</small></span>
                   <span class="route-label"><span :title="translateLocation(event.startLocation)">{{translateLocation(event.startLocation)}}</span><ArrowRight :size="14"/><span :title="translateLocation(event.endLocation)">{{translateLocation(event.endLocation)}}</span></span>
                   <span class="priority-chip" :data-priority="event.priority">{{t(`priority.${event.priority}`)}}</span>
                   <span class="status-label" :data-status="event.status">{{t(`status.${event.status}`)}}</span>
