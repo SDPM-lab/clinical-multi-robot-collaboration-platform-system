@@ -29,7 +29,6 @@ public class RobotTask
     public double? StartX { get; set; }
     public double? StartY { get; set; }
     public string? Note { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore]
     public bool Dispatched { get; internal set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
