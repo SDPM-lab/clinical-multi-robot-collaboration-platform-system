@@ -93,9 +93,9 @@ describe('clinic overview view', () => {
   it('omits the task progress source note while preserving route steps', () => {
     const wrapper = mount(TaskProgressTimeline, {
       props: {
-        modelValue: 'robot-a',
+        modelValue: 'C01',
         progressByRobot: {
-          'robot-a': {
+          'C01': {
             taskId: 'T001',
             floor: '1F',
             robotId: 'R01',

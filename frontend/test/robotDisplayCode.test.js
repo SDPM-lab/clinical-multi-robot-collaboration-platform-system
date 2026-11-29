@@ -7,12 +7,13 @@ describe('robot display codes', () => {
     expect(['R01', 'R02', 'R03', 'R04', 'R05', 'R06', 'R07'].map(robotDisplayCode)).toEqual(robotDisplayCodes)
   })
 
-  it('maps backend robot identifiers without changing unknown identifiers', () => {
-    expect(['robot-a', 'robot-b'].map(robotDisplayCode)).toEqual(robotDisplayCodes.slice(0, 2))
-    expect(Array.from({ length: 7 }, (_, index) => `robot-hospital_robot_${index + 1}`).map(robotDisplayCode))
+  it('uses backend robot IDs as they are and maps ROS names to them', () => {
+    // The backend ID is the PPO logical ID, which is the display code itself.
+    expect(robotDisplayCodes.map(robotDisplayCode)).toEqual(robotDisplayCodes)
+    expect(Array.from({ length: 7 }, (_, index) => `hospital_robot_${index + 1}`).map(robotDisplayCode))
       .toEqual(robotDisplayCodes)
     expect(robotDisplayCode('/hospital_robot_3')).toBe('M01')
     expect(robotDisplayCode('new-robot')).toBe('new-robot')
-    expect(robotDisplayIndex('robot-hospital_robot_6')).toBe(5)
+    expect(robotDisplayIndex('W02')).toBe(5)
   })
 })

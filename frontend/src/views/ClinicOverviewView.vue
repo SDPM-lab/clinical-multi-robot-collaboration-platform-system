@@ -153,7 +153,7 @@ const gaugeCompletion = computed(() => activeFloor.value === 'all' ? buildingCom
 
 const dailySchedules = computed(() => liveData.value?.calendarDates || [])
 const selectedDate = ref(new Date().toLocaleDateString('sv-SE'))
-const selectedRobot = ref('robot-a')
+const selectedRobot = ref('C01')
 const taskProgressByRobot = computed(() => liveData.value?.progressByRobot || {})
 // Robots with a task, running first then by priority. Task progress shows the
 // first one and cycles through the rest; picking a robot pauses the cycle.

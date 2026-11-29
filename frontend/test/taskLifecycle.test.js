@@ -24,11 +24,11 @@ const record = (id, robotId, status, priority, extra = {}) => ({
 
 describe('a task moving through its lifecycle', () => {
   it('updates schedule card, live map, history and dashboard at the same moments', () => {
-    const robots = { connection: { status: 'connected' }, robots: [robot('robot-a', 'lab')] }
+    const robots = { connection: { status: 'connected' }, robots: [robot('C01', 'lab')] }
     const phases = {
-      assigned: record('T1', 'robot-a', 'assigned', 'normal'),
-      running: record('T1', 'robot-a', 'running', 'normal', { startedAt: new Date().toISOString() }),
-      completed: record('T1', 'robot-a', 'completed', 'normal', { startedAt: new Date(Date.now() - 30_000).toISOString(), finishedAt: new Date().toISOString() }),
+      assigned: record('T1', 'C01', 'assigned', 'normal'),
+      running: record('T1', 'C01', 'running', 'normal', { startedAt: new Date().toISOString() }),
+      completed: record('T1', 'C01', 'completed', 'normal', { startedAt: new Date(Date.now() - 30_000).toISOString(), finishedAt: new Date().toISOString() }),
     }
     const scheduleLabel = task => {
       if (['completed', 'failed', 'cancelled'].includes(task.status)) return null // removed from the schedule list
@@ -59,8 +59,8 @@ describe('a task moving through its lifecycle', () => {
   it('cycles Task progress through running robots, most urgent first, and drops them when done', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => navigation }))
-    const snapshot = { connection: { status: 'connected' }, robots: [robot('robot-a', 'lab'), robot('robot-b', 'ecg_1'), robot('robot-hospital_robot_3', 'pantry')] }
-    let records = [record('T1', 'robot-a', 'running', 'normal'), record('T2', 'robot-b', 'running', 'high'), record('T3', 'robot-hospital_robot_3', 'assigned', 'emergency')]
+    const snapshot = { connection: { status: 'connected' }, robots: [robot('C01', 'lab'), robot('C02', 'ecg_1'), robot('M01', 'pantry')] }
+    let records = [record('T1', 'C01', 'running', 'normal'), record('T2', 'C02', 'running', 'high'), record('T3', 'M01', 'assigned', 'emergency')]
     vi.spyOn(taskApi, 'getRobotSnapshot').mockImplementation(async () => ({ ...snapshot, robots: snapshot.robots.map(entry => ({ ...entry, lastUpdate: new Date().toISOString() })) }))
     vi.spyOn(taskApi, 'getTaskRecords').mockImplementation(async () => records)
 
@@ -69,14 +69,14 @@ describe('a task moving through its lifecycle', () => {
     const progress = () => w.findComponent(TaskProgressTimeline)
 
     // The high-priority running robot first; the assigned-only robot is not in the cycle.
-    expect(progress().props('modelValue')).toBe('robot-b')
-    expect(progress().props('progressByRobot')['robot-b'].steps.map(step => step.role)).toEqual(['currentLocation', 'source', 'destination'])
-    expect(progress().props('progressByRobot')['robot-hospital_robot_3'].emptyMessageKey).toBe('noActiveTask')
+    expect(progress().props('modelValue')).toBe('C02')
+    expect(progress().props('progressByRobot')['C02'].steps.map(step => step.role)).toEqual(['currentLocation', 'source', 'destination'])
+    expect(progress().props('progressByRobot')['M01'].emptyMessageKey).toBe('noActiveTask')
     // Every 5 seconds the next robot.
     vi.advanceTimersByTime(5000); await flushPromises()
-    expect(progress().props('modelValue')).toBe('robot-a')
+    expect(progress().props('modelValue')).toBe('C01')
     vi.advanceTimersByTime(5000); await flushPromises()
-    expect(progress().props('modelValue')).toBe('robot-b')
+    expect(progress().props('modelValue')).toBe('C02')
 
     // Choosing a robot holds the cycle for 10 seconds, then it carries on.
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: Date.now() })
@@ -84,11 +84,11 @@ describe('a task moving through its lifecycle', () => {
     const held = mount(ClinicOverviewView, { global: { stubs: { ClinicOverviewScene: true } } })
     await flushPromises()
     const heldProgress = () => held.findComponent(TaskProgressTimeline)
-    heldProgress().vm.$emit('update:modelValue', 'robot-a'); await flushPromises()
+    heldProgress().vm.$emit('update:modelValue', 'C01'); await flushPromises()
     vi.advanceTimersByTime(9000); await flushPromises() // the 5 s tick is skipped
-    expect(heldProgress().props('modelValue')).toBe('robot-a')
+    expect(heldProgress().props('modelValue')).toBe('C01')
     vi.advanceTimersByTime(1000); await flushPromises() // hold over at 10 s: the cycle moves on
-    expect(heldProgress().props('modelValue')).toBe('robot-b')
+    expect(heldProgress().props('modelValue')).toBe('C02')
     held.unmount()
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const again = mount(ClinicOverviewView, { global: { stubs: { ClinicOverviewScene: true } } })
@@ -99,7 +99,7 @@ describe('a task moving through its lifecycle', () => {
     vi.advanceTimersByTime(5000); await flushPromises()
     const againToday = again.findComponent(OverviewCalendar).props('dates').find(day => day.today)
     expect(againToday.items.find(item => item.id === 'T2').state).toBe('completed')
-    expect(again.findComponent(TaskProgressTimeline).props('progressByRobot')['robot-b'].emptyMessageKey).toBe('noActiveTask')
+    expect(again.findComponent(TaskProgressTimeline).props('progressByRobot')['C02'].emptyMessageKey).toBe('noActiveTask')
     again.unmount()
   })
 })

@@ -41,10 +41,6 @@ export const robotVisualThemes = Object.freeze({
     code,
     displayThemes[`R${String(index + 1).padStart(2, '0')}`],
   ])),
-  ...Object.fromEntries(Array.from({length:7},(_,index)=>[
-    index===0 ? 'robot-a' : index===1 ? 'robot-b' : `robot-hospital_robot_${index+1}`,
-    displayThemes[`R${String(index+1).padStart(2,'0')}`],
-  ])),
 })
 export const fallbackRobotVisualTheme = withCardTokens(robotPalette(null, visualTokens.neutral))
 export const semanticColors = Object.freeze({ ...semanticTheme })

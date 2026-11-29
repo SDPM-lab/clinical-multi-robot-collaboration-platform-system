@@ -1,7 +1,7 @@
 import { dispatchWaypointLabels } from '@/config/dispatchDestinations.js'
 import { locationDetails } from './demoActiveRoutes.js'
 import { REQUIRED_CAPABILITIES_BY_TASK_TYPE, TASK_TYPE_BY_LABEL } from '@/config/taskTypes.js'
-import { robotDisplayCode } from '@/config/robotDisplayCode.js'
+import { robotDisplayCode, robotDisplayCodes } from '@/config/robotDisplayCode.js'
 export const priorityOptions = [{id:'urgent',label:'緊急',from:'#f06a50',to:'#ff9a62'},{id:'high',label:'高',from:'#ed8b2c',to:'#ffc061'},{id:'normal',label:'一般',from:'#f2bd43',to:'#f6dc79'},{id:'low',label:'低',from:'#70b99c',to:'#a4d6b9'}]
 export const statusOptions = [{id:'completed',label:'已完成'},{id:'cancelled',label:'已取消'},{id:'failed',label:'失敗'},{id:'running',label:'執行中'},{id:'waiting',label:'等待中'}]
 export const historyLocations = Object.values(locationDetails).map(location=>location.label)
@@ -46,7 +46,8 @@ export function adaptHistoryTasks(tasks,robots) {
   if(!status || !Number.isFinite(Date.parse(start)) || !(Date.parse(end)>Date.parse(start)))return []
   const robotId=task.robotId||task.assignedRobot||''
   const displayCode=robotDisplayCode(robotId)
-  const robotName=displayCode!==robotId?displayCode:robots.find(robot=>robot.id===robotId)?.name||robotId
+  // Known robots show their code (the backend ID is the code); others fall back to the registered name.
+  const robotName=robotDisplayCodes.includes(displayCode)?displayCode:robots.find(robot=>robot.id===robotId)?.name||robotId
   const taskType=TASK_TYPE_BY_LABEL[task.type]||TASK_TYPE_BY_LABEL[task.title]||TASK_TYPE_BY_LABEL[labelsByType[task.taskType]]||task.taskType
   const title=task.title||labelsByType[taskType]||task.type||''
   return [{id:task.id,taskId:task.taskId||task.id,title,robotId,robotName,start,end,startLocation:task.source||task.startLocation,endLocation:task.destination||task.endLocation,priority:String(task.priority||'normal').toLowerCase()==='emergency'?'urgent':String(task.priority||'normal').toLowerCase(),status,taskType,requiredCapabilities:task.requiredCapabilities??REQUIRED_CAPABILITIES_BY_TASK_TYPE[taskType]??[],note:task.note??null,createdAt:task.createdAt??null}]
@@ -89,7 +90,8 @@ export function adaptBackendHistoryTasks(tasks, robots = []) {
   if (!start) return []
   const robotId = task.assignedRobot || ''
   const displayCode=robotDisplayCode(robotId)
-  const robotName=displayCode!==robotId?displayCode:robots.find(robot=>robot.id===robotId)?.name||robotId
+  // Known robots show their code (the backend ID is the code); others fall back to the registered name.
+  const robotName=robotDisplayCodes.includes(displayCode)?displayCode:robots.find(robot=>robot.id===robotId)?.name||robotId
   const capabilityNames = Object.values(REQUIRED_CAPABILITIES_BY_TASK_TYPE).flat()
   const requiredCapabilities = (task.requiredCapabilities || []).map(value => capabilityNames.find(name => name.toLowerCase() === String(value).toLowerCase()) || value)
   return [{
