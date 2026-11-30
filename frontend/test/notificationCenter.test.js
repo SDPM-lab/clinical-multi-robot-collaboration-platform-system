@@ -28,3 +28,25 @@ describe('notification center', () => {
     wrapper.unmount()
   })
 })
+
+it('retains the latest ten notifications and restores them only for their account', () => {
+  notificationStore.setUser('notification-test-user')
+  try {
+    for (let index = 1; index <= 11; index++) notificationStore.add({ text: String(index) })
+    notificationStore.markAllRead()
+    notificationStore.setUser(null)
+    expect(notificationStore.items.value).toHaveLength(0)
+    notificationStore.setUser('notification-test-user')
+    expect(notificationStore.items.value.map(item => item.text)).toEqual(
+      ['11', '10', '9', '8', '7', '6', '5', '4', '3', '2'],
+    )
+    expect(notificationStore.items.value.every(item => item.read)).toBe(true)
+    notificationStore.clear()
+    notificationStore.setUser(null)
+    notificationStore.setUser('notification-test-user')
+    expect(notificationStore.items.value).toHaveLength(0)
+  } finally {
+    notificationStore.clear()
+    notificationStore.setUser(null)
+  }
+})

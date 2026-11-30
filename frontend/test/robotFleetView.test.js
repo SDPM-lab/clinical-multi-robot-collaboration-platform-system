@@ -6,7 +6,7 @@ import { setLocale } from '@/i18n/index.js'
 const api = vi.hoisted(() => ({ getRobotSnapshot: vi.fn(), getTaskRecords: vi.fn() }))
 vi.mock('@/services/taskApi.js', () => ({ taskApi: api }))
 
-const ids = ['robot-a', 'robot-b', ...Array.from({ length: 5 }, (_, index) => `robot-hospital_robot_${index + 3}`)]
+const ids = ['C01', 'C02', 'M01', 'M02', 'W01', 'W02', 'W03']
 const snapshot = { robots: ids.map((id, index) => ({
   id, levelName: 'L1', robotType: index < 2 ? 'clean' : index < 4 ? 'medical' : 'ward',
   model: 'agibot_g1', manufacturer: 'Agibot', descriptionPackage: 'agibot_g1_description',
@@ -73,12 +73,27 @@ describe('Robot Status backend alignment', () => {
 
   it('uses telemetry battery and the backend task code when available', async () => {
     api.getRobotSnapshot.mockResolvedValue({ robots: [{ ...snapshot.robots[0], status: '執行任務中', hasTelemetry: true, lastUpdate: new Date().toISOString(), battery: 82, location: 'nurse_station' }, ...snapshot.robots.slice(1)] })
-    api.getTaskRecords.mockResolvedValue([{ taskCode: 'T0001', assignedRobot: 'robot-a', status: 'running' }])
+    api.getTaskRecords.mockResolvedValue([{ taskCode: 'T0001', assignedRobot: 'C01', status: 'running' }])
     const wrapper = await view()
     expect(wrapper.find('.robot-list-item__battery strong').text()).toBe('82%')
     expect(wrapper.find('.robot-info-card').text()).toContain('T0001')
     expect(wrapper.find('.robot-info-card').text()).toContain('已連線')
     expect(wrapper.find('.robot-telemetry-data').exists()).toBe(false)
+  })
+
+  it('shows the ROS task ID when there is no matching backend task record', async () => {
+    api.getRobotSnapshot.mockResolvedValue({ robots: [{ ...snapshot.robots[0], status: '執行任務中',
+      hasTelemetry: true, lastUpdate: new Date().toISOString(), battery: 99,
+      currentTaskDetail: { taskNo: 'ros-task-123' } }, ...snapshot.robots.slice(1)] })
+    const wrapper = await view()
+    expect(wrapper.find('.robot-info-card').text()).toContain('ros-task-123')
+  })
+
+  it('does not show an unavailable or offline ROS task ID', async () => {
+    api.getRobotSnapshot.mockResolvedValue({ robots: [{ ...snapshot.robots[0], status: '離線',
+      hasTelemetry: true, currentTaskDetail: { taskNo: 'stale-task' } }, ...snapshot.robots.slice(1)] })
+    const wrapper = await view()
+    expect(wrapper.find('.robot-info-card').text()).not.toContain('stale-task')
   })
 
   it('avoids reporting stale robot telemetry as connected', async () => {

@@ -12,7 +12,7 @@
   ],
   "labelPolicy": "current-navigation-and-frontend-names",
   "sourceHashes": {
-    "ros2_ws/src/my_hospital_rmf/maps/L1.building.yaml": "88f2e03e4fa6ff58dbce3eab456c10f409743e60e3edae8cbbb0a6bbfa1aa252",
+    "ros2_ws/src/my_hospital_rmf/maps/L1.building.yaml": "26d55e0785ba7f7d9d97d81c6382c56bdc26691d6c4d18401e18fb874b918e84",
     "frontend/src/data/hospitalRoomLayout.js": "c7be7c807ea943ae038290a7c0ad8025f5c2c9f8a5e333d7ae06e419fa956c0a",
     "frontend/public/generated/rmf-navigation.json": "8e2a60ba505185277b66ccb0efd7036e62c03bd8ecee809bab0502f6e0041938"
   },

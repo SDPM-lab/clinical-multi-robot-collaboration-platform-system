@@ -1,31 +1,31 @@
-# 資料庫建立前的模型盤點
+# 資料庫設計
 
-目前專案尚未使用資料庫。這份文件先整理需要保存的資料與現有程式的對應；確定資料庫種類後，再寫建表檔與連線程式。
+後端使用 PostgreSQL 16，透過 EF Core（Npgsql）存取。建立方式與常用指令見 `backend/Server/Data/DATA.md`。
 
-## 建議的第一版資料表
+## 資料表
 
-| 資料表 | 主鍵與主要欄位 | 關聯 | 程式碼依據 |
-| --- | --- | --- | --- |
-| `robots` | `id`、`ros_name`（唯一）、`name`、`model`、`floor_id` | 一台機器人可被指派多個任務 | `RobotStateStore.cs`、`RobotDto` |
-| `places` | `id`、`name`、`type`、`floor_id` | 一個地點可作為多個任務的起點或終點 | `PlaceController.cs` |
-| `tasks` | `id`、`task_type`、`source_place_id`、`destination_place_id`、`priority`、`status`、`assigned_robot_id`（可空）、`created_at` | 分別連到起點、終點與機器人 | `RobotTask.cs`、`TaskService.cs` |
-| `task_capabilities` | `task_id`、`capability` | 一個任務需要零到多種能力 | `RobotTask.RequiredCapabilities` |
-| `task_events` | `id`、`task_id`、`status`、`occurred_at` | 一個任務有零到多筆狀態紀錄 | 排程歷史需要可查詢的時間線；目前後端尚無此類別 |
+| 資料表 | 主鍵 | 重點欄位與關聯 |
+| --- | --- | --- |
+| `robots` | `id`（C01…W03） | `ros_name`（hospital_robot_1…，唯一）、類型、能力 |
+| `places` | `id`（RMF waypoint，如 `ward_a_2`） | 名稱、類型、`sort_index`（與 PPO 地點索引一致） |
+| `tasks` | `id`（uuid） | `task_code`（T0001…，唯一）、起終點 → `places`、指定／指派機器人 → `robots`、狀態、時間、出發座標 |
+| `task_capabilities` | (`task_id`, `capability`) | → `tasks` |
+| `task_events` | `id` | 任務狀態變化：狀態、機器人、回報者（api／ppo／rmf／system）、時間 → `tasks` |
+| `users` | `id`（文字） | `email`（不分大小寫唯一）、密碼雜湊 |
+| `system_state` | `key` | 系統設定，例如模擬的 `boot_id` |
 
-## 尚待對齊的欄位
+狀態、任務類型、優先級、能力以文字保存並以 CHECK 限制可用值。被任務引用的地點與機器人不可刪除。
 
-1. 後端 `RobotTask.AssignedRobot` 存的是 ROS 名稱（如 `hospital_robot_1`），但 `RobotDto.Id` 另有 `robot-a` 等識別碼。入庫時必須先決定以哪個識別碼作為外鍵。
-2. 前端示範機器人使用 `R01` 等 ID，與後端的 ROS 名稱和 ID 不同；前端目前也未直接讀後端任務服務。
-3. 後端地點清單寫死在控制器，前端使用的地點名稱也不完全一致；建立 `places` 前需要確定統一的 ID。
-4. 後端只有任務目前狀態，沒有完整狀態變更時間線。`task_events` 是為排程歷史提出的新資料表，尚未實作。
-5. 機器人的電量、座標和連線狀態是即時資料。第一版建議先保留在現有 `RobotStateStore`，之後若要追蹤歷史再設計狀態快照表。
+## 決策
 
-## 建立順序
+1. **機器人 ID 與 PPO 一致**：後端、資料庫、前端使用 C01…W03；ROS／RMF／PPO 訊息使用 `ros_name`，後端以 `robots` 對照。
+2. **任務代碼用資料庫流水號**：重啟後不會從 T0001 重新開始。
+3. **任務寫入方式**：後端在記憶體保有任務供即時處理，每次變更立即寫入資料庫，啟動時載回。
+4. **即時資料不入庫**：電量、位置、連線狀態、Nav2 路徑只放在後端記憶體。
+5. **帳號**：存在 `users`；舊的 `App_Data/accounts.json` 在資料庫初始化時匯入（可重複執行，只補缺少的帳號）。
+6. **任務地點必須是 `places` 中的地點**，否則建立任務時回傳 400。
 
-1. 確定資料庫種類與 ID 規則。
-2. 定稿資料表、欄位型別、外鍵和狀態值，繪製 ER 圖。
-3. 建立資料庫與建表檔，驗證外鍵與基本新增／查詢。
-4. 將後端任務服務改為資料庫存取，確認 API 行為。
-5. 最後依資料模型與服務關係繪製類別圖。
+## 之後可做
 
-類別圖描述程式中的類別、方法和依賴；資料庫結構則由 ER 圖與建表檔描述。兩者應相互對應，但不是同一張圖。
+- 機器人電量等即時資料的歷史快照表。
+- 任務查詢量大時，歷史改為分頁讀取資料庫，而非全部載入記憶體。

@@ -1,11 +1,12 @@
 <script setup>
 import { visualTokens, colorHex } from '@/config/visualTokens.js'
 import SharedLoading from '@/components/SharedLoading.vue'
+import { dispatchWaypointLabels } from '@/config/dispatchDestinations.js'
 import { locale, t, translateTask, translateLocation } from '@/i18n/index.js'
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { Bot, Camera, Eye, Layers3, LayoutDashboard, LocateFixed, Orbit, RotateCcw, Route, Plus, Minus, X } from '@lucide/vue'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { createGltfLoader, runtimeModelUrl } from '@/three/loaders/createGltfLoader.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { getEmbeddedAssetLayer, SCENE_ASSETS } from '@/config/sceneAssets.js'
 import { NAVIGATION_ASSETS } from '@/config/sceneAssets.js'
@@ -43,7 +44,7 @@ import { MapAlignmentDebug } from '@/three/navigation/MapAlignmentDebug.js'
 import { getRobotCameraPose } from '@/three/navigation/realtimeRobotCamera.js'
 import { demoFleetStore } from '@/stores/demoFleetStore.js'
 import { taskApi } from '@/services/taskApi.js'
-import { adaptLiveMapSnapshot, buildLiveMapRoutes, buildLiveMapLocationDetails, withPreviewPositions, placeSimulatedRobotsAtRouteStart } from '@/data/liveMapSnapshot.js'
+import { adaptLiveMapSnapshot, orderLiveMapRobots, buildLiveMapRoutes, buildLiveMapLocationDetails, withPreviewPositions, placeSimulatedRobotsAtRouteStart, currentRobotTasks, trackSourceArrivals } from '@/data/liveMapSnapshot.js'
 import { getRobotVisualTheme } from '@/config/robotVisualThemes.js'
 import { robotDisplayCode } from '@/config/robotDisplayCode.js'
 import { rmfToThree } from '@/config/rmfMapTransform.js'
@@ -124,17 +125,33 @@ const liveMapError = ref('')
 let livePollTimer
 let liveRequestActive = false
 let liveNavigationSignature = ''
+let liveLocationSignature = ''
 const previewPlacements = new Map()
 const arrivalRequests = new Set()
 const arrivalRetryAt = new Map()
-const refreshLiveMap = async () => {
+// Robot poses refresh every second so movement reads as live; the task list
+// changes slowly and is refreshed on the longer interval.
+const LIVE_ROBOT_POLL_MS = 1000
+const LIVE_TASK_POLL_MS = 5000
+let liveTasks = null
+let liveRobots = null
+let liveTasksFetchedAt = 0
+const refreshLiveMap = async ({ includeTasks = false } = {}) => {
   if (props.mode !== 'original' || disposed || liveRequestActive) return
   liveRequestActive = true
-  liveMapLoading.value = true
+  if (!liveTasks) liveMapLoading.value = true
   try {
-    const [robots,tasks] = await Promise.all([taskApi.getRobotSnapshot(),taskApi.getTaskRecords()])
+    const fetchTasks = includeTasks || !liveTasks || Date.now() - liveTasksFetchedAt >= LIVE_TASK_POLL_MS
+    const [robots,tasks] = await Promise.all([taskApi.getRobotSnapshot(), fetchTasks ? taskApi.getTaskRecords() : liveTasks])
+    if (fetchTasks) { liveTasks = tasks; liveTasksFetchedAt = Date.now() }
+    liveRobots = robots
     if (!disposed) { liveSnapshot.value = adaptLiveMapSnapshot(robots,tasks); liveMapError.value = '' }
-  } catch (error) { if (!disposed) liveMapError.value = error.message || t('dispatch.apiLoadError') }
+  } catch (error) {
+    if (disposed) return
+    liveMapError.value = error.message || t('dispatch.apiLoadError')
+    // Without fresh data, re-judge the last snapshot so silent robots turn offline.
+    if (liveRobots && liveTasks) liveSnapshot.value = adaptLiveMapSnapshot(liveRobots,liveTasks)
+  }
   finally { liveRequestActive = false; liveMapLoading.value = false }
 }
 const completeArrivedSimulations = () => {
@@ -154,7 +171,7 @@ const completeArrivedSimulations = () => {
     taskApi.completeSimulatedArrival(task.id, task.robotId, task.source, task.backendDestination)
       .then(() => {
         previewPlacements.set(task.robotId, { x: destination.x, y: destination.y, yaw: 0 })
-        return refreshLiveMap()
+        return refreshLiveMap({ includeTasks: true })
       })
       .catch(() => { arrivalRetryAt.set(task.id, Date.now() + 5000) })
       .finally(() => arrivalRequests.delete(task.id))
@@ -189,9 +206,11 @@ const cameraMenuOpen = ref(false)
 const priorityFilters = ref({ emergency: true, high: true, normal: true, low: true })
 const isolatePriorities = ref(false)
 const followWindow = ref({ visible: false, x: 0, y: 0 })
-const activeTasks = computed(() => sortTasksByPriority(
-  mapStore.tasks.value.filter((task) => task.status === 'executing'),
-))
+// Tasks being carried out right now by robots that are online, most urgent first.
+// Assigned-but-waiting, finished and stale tasks are not listed.
+const activeTasks = computed(() => currentRobotTasks(mapStore.tasks.value, mapStore.robots.value))
+const reachedSources = new Set()
+const routeStarts = new Map()
 const activeRobotId = computed(() => followRobotId.value || selectedRobotId.value)
 const selectedRobot = computed(() => mapStore.robots.value.find((robot) => robot.id === activeRobotId.value))
 const selectedRobotTasks = computed(() => sortTasksByPriority(
@@ -205,7 +224,7 @@ const robotDrawerCounts = computed(() => ({
   idle: floorRobots.value.filter((robot) => robot.state === 'idle').length,
 }))
 const filteredDrawerRobots = computed(() => robotDrawerFilter.value === 'all'
-  ? floorRobots.value
+  ? orderLiveMapRobots(floorRobots.value)
   : floorRobots.value.filter((robot) => robot.state === robotDrawerFilter.value))
 const selectedRobotTheme = computed(() => getRobotVisualTheme(activeRobotId.value))
 const robotInfoCardStyle = computed(() => ({
@@ -717,6 +736,14 @@ const toggleRobotFollowing = () => {
     setCameraMode('thirdPerson')
   }
 }
+// The × on the card above a robot: stop following it and clear the selection.
+const closeRobotCard = () => {
+  if (followRobotId.value) setCameraMode('global')
+  selectedRobotId.value = null
+  realtimeSelectedTaskId.value = null
+  navigationLayer?.setPreviewRoute(null)
+  navigationLayer?.setSelectedRobot(null)
+}
 const taskDirectionLabel = (task) => task?.direction === 'return' ? '回程' : '去程'
 const robotCssColor = (id) => `#${new THREE.Color(robotRouteColors[id]?.main || colorHex(visualTokens.neutral)).getHexString()}`
 const previewQueuedTask = (task) => {
@@ -728,7 +755,7 @@ const previewQueuedTask = (task) => {
 const robotDisplayState = (robot) => {
   if (robot?.state === 'offline' && mapStore.tasks.value.some(task => task.robotId === robot.id && task.isSimulated && task.status === 'executing'))
     return t('liveMap.simulatedMovement')
-  return ({ assigned:'已指派待執行', paused:'暫停', unknown:'未提供', busy: '忙碌', charging: '充電中', idle: '待命', error: '異常', offline: '離線' }[robot?.state] || '未提供')
+  return t(`robotStatus.states.${robot?.state || 'unknown'}`)
 }
 const applyPriorityFilter = () => {
   navigationLayer?.setPriorityFilter(selectedPriorities.value, isolatePriorities.value)
@@ -811,9 +838,11 @@ const initializeRmfNavigation = async () => {
   navigationLayer.doorController = doorController
   roomLabelLayer = new RoomLabelLayer({ data, container: container.value, camera, canvas: renderer.domElement, translate: translateLocation })
   roomLabelLayer.setVisible(showRoomLabels.value)
+  const initialLocationDetails = buildLiveMapLocationDetails(data,floorTasks.value,floorRobots.value)
+  liveLocationSignature = JSON.stringify(initialLocationDetails)
   locationMarkerLayer = new LocationMarkerLayer({
     data,
-    details: buildLiveMapLocationDetails(data,floorTasks.value,floorRobots.value),
+    details: initialLocationDetails,
     parent: scene,
     container: container.value,
     camera,
@@ -980,10 +1009,10 @@ const createScene = () => {
 }
 
 const loadModel = () => {
-  const loader = new GLTFLoader()
+  const loader = createGltfLoader()
 
   loader.load(
-    props.modelUrl,
+    runtimeModelUrl(props.modelUrl),
     (gltf) => {
       if (disposed) {
         disposeObject(gltf.scene)
@@ -1071,7 +1100,7 @@ const animate = (time = performance.now()) => {
   else baymaxControllers.forEach((controller) => controller.update(delta))
   navigationLayer?.update(delta)
   completeArrivedSimulations()
-  if (doorController) doorController.update(delta, mapStore.robots.value.map((robot) => navigationLayer?.getRobotPosition(robot.id)))
+  if (doorController) doorController.update(delta, mapStore.robots.value.map((robot) => navigationLayer?.getRobotMotion(robot.id)))
   if (locationMarkerLayer) {
     const robotPositions = new Map(mapStore.robots.value.map((robot) => [
       robot.id,
@@ -1141,15 +1170,26 @@ watch(alignmentVertexId, (id) => mapAlignmentDebug?.setSelectedId(id))
 watch([priorityFilters, isolatePriorities], applyPriorityFilter, { deep: true })
 const syncLiveMap = () => {
   if (!navigationData.value || !navigationLayer) return
-  const routes = buildLiveMapRoutes(navigationData.value,floorTasks.value)
-  const signature = JSON.stringify(routes.map(route=>[route.id,route.robotId,route.priority,route.vertexIds]))
-  if (signature !== liveNavigationSignature) { navigationLayer.setRoutes(routes); liveNavigationSignature=signature }
-  const displayRobots = placeSimulatedRobotsAtRouteStart(
-    withPreviewPositions(floorRobots.value,navigationData.value,previewPlacements),routes,navigationData.value)
+  trackSourceArrivals(reachedSources,navigationData.value,floorTasks.value,floorRobots.value)
+  const routes = buildLiveMapRoutes(navigationData.value,floorTasks.value,floorRobots.value,reachedSources,routeStarts)
+  const signature = JSON.stringify(routes.map(route=>[route.id,route.robotId,route.priority,route.vertexIds,route.livePoints]))
+  // Robots are kept: they are managed by setLiveRobots below, and live Nav2 paths
+  // change every second, so rebuilding the models each time would make them flicker.
+  if (signature !== liveNavigationSignature) { navigationLayer.setRoutes(routes, { keepRobots: true }); liveNavigationSignature=signature }
+  const simulatedRobotIds = new Set(routes.filter(route => route.isSimulated).map(route => route.robotId))
+  const displayRobots = simulatedRobotIds.size
+    ? placeSimulatedRobotsAtRouteStart(
+      withPreviewPositions(floorRobots.value.filter(robot => robot.hasPose || simulatedRobotIds.has(robot.id)),
+        navigationData.value, previewPlacements), routes, navigationData.value)
+    : floorRobots.value
   navigationLayer.setLiveRobots(displayRobots,routes)
   navigationLayer.setSelectedRobot(selectedRobotId.value)
   navigationLayer.setFollowingRobot(followRobotId.value)
-  locationMarkerLayer?.setDetails(buildLiveMapLocationDetails(navigationData.value,floorTasks.value,floorRobots.value))
+  // setDetails rebuilds every label and pin with an entrance animation, so only
+  // call it when the labels change, not on every one-second pose update.
+  const locationDetails = buildLiveMapLocationDetails(navigationData.value,floorTasks.value,floorRobots.value)
+  const locationSignature = JSON.stringify(locationDetails)
+  if (locationSignature !== liveLocationSignature) { locationMarkerLayer?.setDetails(locationDetails); liveLocationSignature = locationSignature }
   locationMarkerLayer?.setVisible(showLocations.value)
   locationMarkerLayer?.setLabelsVisible(showTaskLabels.value)
   applyPriorityFilter()
@@ -1157,7 +1197,7 @@ const syncLiveMap = () => {
 watch([()=>mapStore.tasks.value,()=>mapStore.robots.value,activeFloor],()=>{
   if (!isOverview) syncLiveMap()
 }, {deep:true})
-onMounted(()=>{ if (!isOverview) { refreshLiveMap(); livePollTimer=window.setInterval(refreshLiveMap,5000); document.addEventListener('pointerdown',onFloorPickerOutside) } })
+onMounted(()=>{ if (!isOverview) { refreshLiveMap({ includeTasks: true }); livePollTimer=window.setInterval(refreshLiveMap,LIVE_ROBOT_POLL_MS); document.addEventListener('pointerdown',onFloorPickerOutside) } })
 
 onActivated(() => {
   if (!environmentCenter) return
@@ -1309,7 +1349,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else-if="activeMapTool === 'robots'" class="map-robot-list">
-          <div class="robot-segmented-filter" aria-label="機器人狀態篩選">
+          <div class="robot-segmented-filter" :aria-label="t('liveMap.robotStateFilter')">
             <button
               v-for="filter in [{ id: 'all', label: t('common.all') }, { id: 'busy', label: t('robotStatus.states.busy') }, { id: 'idle', label: t('robotStatus.states.idle') }]"
               :key="filter.id"
@@ -1336,20 +1376,20 @@ onBeforeUnmount(() => {
             </span>
             <strong class="robot-list-battery">{{ robot.battery == null ? '—' : `${robot.battery}%` }}</strong>
           </button>
-          <p v-if="!filteredDrawerRobots.length" class="empty-task">此篩選目前沒有機器人</p>
+          <p v-if="!filteredDrawerRobots.length" class="empty-task">{{ t('liveMap.noRobotsForFilter') }}</p>
           <section v-if="unlocatedRobots.length" class="unlocated-robot-list"><p>{{ t('liveMap.unknownFloor',{count:unlocatedRobots.length}) }}</p><div v-for="robot in unlocatedRobots" :key="robot.id">{{robotDisplayCode(robot.id)}}</div></section>
           <section v-if="selectedRobotId" class="selected-robot-tasks">
-            <p class="drawer-section-label">目前執行</p>
+            <p class="drawer-section-label">{{ t('liveMap.currentRobotTask') }}</p>
             <article v-if="selectedActiveTask" class="robot-task-card is-active" :style="{ '--robot-color': robotCssColor(selectedRobotId) }">
-              <strong>{{ selectedActiveTask.taskCode || selectedActiveTask.id }}　{{ selectedActiveTask.title }}</strong>
-              <span>{{ selectedActiveTask.source }} → {{ selectedActiveTask.destination }}</span>
+              <strong>{{ selectedActiveTask.taskCode || selectedActiveTask.id }}　{{ translateTask(selectedActiveTask.title) }}</strong>
+              <span>{{ translateLocation(dispatchWaypointLabels[selectedActiveTask.source] || selectedActiveTask.source) }} → {{ translateLocation(dispatchWaypointLabels[selectedActiveTask.destination] || selectedActiveTask.destination) }}</span>
               <small>{{ t(`priority.${normalizedPriority(selectedActiveTask.priority)}`) }}</small>
             </article>
-            <p v-else class="empty-task">目前沒有執行中的任務</p>
+            <p v-else class="empty-task">{{ t('liveMap.noRobotRunningTask') }}</p>
             <template v-if="selectedQueuedTasks.length">
-              <p class="drawer-section-label">等待中</p>
+              <p class="drawer-section-label">{{ t('liveMap.queuedRobotTasks') }}</p>
               <button v-for="task in selectedQueuedTasks" :key="task.id" type="button" class="queued-task" @click="previewQueuedTask(task)">
-                <strong>{{ task.taskCode || task.id }}　{{ task.title }}</strong>
+                <strong>{{ task.taskCode || task.id }}　{{ translateTask(task.title) }}</strong>
                 <small>{{ task.startTime.slice(0, 5) }}・{{ t(`priority.${task.priority}`) }}</small>
               </button>
             </template>
@@ -1383,6 +1423,7 @@ onBeforeUnmount(() => {
         </div>
       </aside>
 
+      <Transition name="robot-mini-card">
       <aside
         v-if="followWindow.visible && selectedRobot"
         class="robot-info-card robot-mini-card"
@@ -1394,6 +1435,7 @@ onBeforeUnmount(() => {
       >
         <header class="robot-info-card__header">
           <strong>{{ selectedRobot.displayCode || robotDisplayCode(selectedRobot.id) }}</strong>
+          <button type="button" class="robot-mini-card__close" :aria-label="t('robotStatus.close')" :title="t('robotStatus.close')" @click="closeRobotCard"><X :size="13" /></button>
         </header>
         <p>{{ selectedRobot.battery == null ? '—' : `${selectedRobot.battery}%` }} · {{ robotDisplayState(selectedRobot) }}</p>
         <div class="robot-info-card__actions">
@@ -1402,6 +1444,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </aside>
+      </Transition>
 
       <div
         v-if="followRobotId"
@@ -1582,6 +1625,13 @@ onBeforeUnmount(() => {
 .robot-camera-modes button { display:grid; min-height:38px; gap:1px; padding:3px 2px; border-color:transparent; font-size:9px; line-height:12px; }
 .robot-camera-modes button.is-active { background:rgba(255,255,255,.25); border-color:rgba(255,255,255,.38); box-shadow:inset 0 1px 0 rgba(255,255,255,.25); }
 .robot-mini-card{ width:170px; gap:7px; padding:10px 11px; color:var(--text-primary); background:color-mix(in srgb,var(--robot-color) 16%,var(--info-background)); border:0; border-radius:7px; box-shadow:0 5px 18px color-mix(in srgb,var(--robot-color) 16%,transparent); backdrop-filter:var(--info-backdrop); -webkit-backdrop-filter:var(--info-backdrop); }
+.robot-mini-card .robot-mini-card__close{width:18px;height:18px;margin:-2px -3px 0 0;padding:0;color:var(--text-secondary);background:none;border:0;box-shadow:none;transition:color .16s ease,transform .16s ease}
+.robot-mini-card .robot-mini-card__close:hover{color:var(--text-primary);background:none;transform:scale(1.15)}
+.robot-mini-card .robot-mini-card__close:active{transform:scale(.94)}
+.robot-mini-card .robot-mini-card__close:focus-visible{outline:2px solid color-mix(in srgb,var(--robot-color) 60%,transparent);outline-offset:1px}
+.robot-mini-card-enter-active,.robot-mini-card-leave-active{transition:opacity .18s ease}
+.robot-mini-card-enter-from,.robot-mini-card-leave-to{opacity:0}
+@media(prefers-reduced-motion:reduce){.robot-mini-card .robot-mini-card__close,.robot-mini-card-enter-active,.robot-mini-card-leave-active{transition:none}}
 .robot-mini-card.is-following{box-shadow:0 5px 18px color-mix(in srgb,var(--robot-color) 20%,transparent);}
 .robot-mini-card .robot-info-card__header { align-items:center; padding:0 0 5px; border-color:rgba(43,42,39,.12); }
 .robot-mini-card .robot-info-card__header strong { color:var(--text-primary); font-size:13px; letter-spacing:0; }

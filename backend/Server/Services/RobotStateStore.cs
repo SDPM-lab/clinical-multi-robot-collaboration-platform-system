@@ -9,44 +9,40 @@ public class RobotStateStore
     private readonly ConcurrentDictionary<string, string> _robotNameMapping = new();
     private readonly ConcurrentDictionary<string, bool> _knownRosNames = new();
     private readonly ConcurrentDictionary<string, RobotRegistration> _registrations = new();
+    // Nav2 global plan per robot, as RMF/map metres. Nav2 republishes it while
+    // navigating, so a plan older than PlanMaxAge means the robot is not following one.
+    private readonly ConcurrentDictionary<string, (double[][] Points, DateTimeOffset At)> _plans = new();
+    private static readonly TimeSpan PlanMaxAge = TimeSpan.FromSeconds(3);
+
+    public void UpdatePlan(string rosName, double[][] points)
+    {
+        if (points.Length < 2) _plans.TryRemove(rosName, out _);
+        else _plans[rosName] = (points, DateTimeOffset.UtcNow);
+    }
+
+    private double[][]? CurrentPlan(string rosName) =>
+        _plans.TryGetValue(rosName, out var plan) && DateTimeOffset.UtcNow - plan.At <= PlanMaxAge ? plan.Points : null;
 
     public string RosBridgeUrl { get; set; } = string.Empty;
     public string ConnectionStatus { get; set; } = "disconnected";
     public string FailMessage { get; set; } = string.Empty;
     public int RetryCount { get; set; }
 
+    // 名冊與資料庫 robots 表使用同一份資料（Data/SeedData）。
+    // Id 是 PPO 的邏輯 ID（C01…W03）；ROS／RMF 訊息使用 RosName（hospital_robot_1…）。
     public RobotStateStore()
     {
-        for (var index = 1; index <= 7; index++)
+        foreach (var robot in Server.Data.SeedData.Robots)
         {
-            var rosName = $"hospital_robot_{index}";
-            var id = index switch { 1 => "robot-a", 2 => "robot-b", _ => $"robot-{rosName}" };
-            var name = index switch
-            {
-                1 => "C01",
-                2 => "C02",
-                3 => "M01",
-                4 => "M02",
-                5 => "W01",
-                6 => "W02",
-                _ => "W03",
-            };
-            var robotType = index <= 2 ? "clean" : index <= 4 ? "medical" : "ward";
-            var capabilities = robotType switch
-            {
-                "clean" => new[] { "waste_transport", "clothes_collection" },
-                "medical" => new[] { "specimen_delivery", "medication_delivery" },
-                _ => new[] { "medication_delivery", "ward_service" },
-            };
-            _registrations[rosName] = new(id, rosName, name,
-                LevelName: "L1",
-                RobotType: robotType,
-                Model: "agibot_g1",
-                Manufacturer: "Agibot",
-                DescriptionPackage: "agibot_g1_description",
-                Capabilities: capabilities);
-            _robotNameMapping[rosName] = name;
-            _knownRosNames[rosName] = true;
+            _registrations[robot.RosName] = new(robot.Id, robot.RosName, robot.Name,
+                LevelName: robot.LevelName,
+                RobotType: robot.RobotType,
+                Model: robot.Model,
+                Manufacturer: robot.Manufacturer,
+                DescriptionPackage: robot.DescriptionPackage,
+                Capabilities: [.. robot.Capabilities]);
+            _robotNameMapping[robot.RosName] = robot.Name;
+            _knownRosNames[robot.RosName] = true;
         }
     }
 
@@ -69,7 +65,11 @@ public class RobotStateStore
     public List<RobotDto> GetAll() => _knownRosNames.Keys.Select(rosName =>
     {
         var mapping = GetMapping(rosName)!.Value;
-        if (_robots.TryGetValue(rosName, out var state)) return state;
+        if (_robots.TryGetValue(rosName, out var state))
+        {
+            state.PlannedPath = CurrentPlan(rosName);
+            return state;
+        }
         // 使用名冊預設樓層；名冊存在不代表已收到定位或電量。
         return new RobotDto { Id = mapping.Id, RosName = rosName, Name = mapping.Name,
             Status = "離線", Signal = "未提供", HasTelemetry = false,
@@ -87,9 +87,7 @@ public class RobotStateStore
     {
         if (!_knownRosNames.ContainsKey(rosName)) return null;
         var name = _robotNameMapping.GetValueOrDefault(rosName, rosName);
-        var id = $"robot-{rosName}";
-        if (rosName == "hospital_robot_1") id = "robot-a";
-        if (rosName == "hospital_robot_2") id = "robot-b";
+        var id = _registrations.TryGetValue(rosName, out var registration) ? registration.Id : rosName;
         return (id, name);
     }
 
@@ -111,7 +109,7 @@ public class RobotStateStore
     {
         // F1 名冊目前固定七台，不能用確認端點意外新增第八台。
         if (!_registrations.TryGetValue(rosName, out var registration)) return false;
-        _registrations[rosName] = new(GetMapping(rosName)?.Id ?? $"robot-{rosName}", rosName, displayName,
+        _registrations[rosName] = new(registration.Id, rosName, displayName,
             registration.LevelName, registration.RobotType, registration.Model, registration.Manufacturer,
             registration.DescriptionPackage, registration.Capabilities);
         _robotNameMapping[rosName] = displayName;
@@ -122,6 +120,7 @@ public class RobotStateStore
     public void ClearRobots()
     {
         _robots.Clear();
+        _plans.Clear();
         FailMessage = string.Empty;
     }
 }
@@ -153,6 +152,8 @@ public class RobotDto
     public int Mode { get; set; }
     public string ModeText { get; set; } = string.Empty;
     public DateTimeOffset LastUpdate { get; set; }
+    // Nav2's current global plan as [x, y] RMF metres, or null when not navigating.
+    public double[][]? PlannedPath { get; set; }
     public RobotTaskDetailDto CurrentTaskDetail { get; set; } = new();
 }
 

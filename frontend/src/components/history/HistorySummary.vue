@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { Ban, CircleCheck, ClipboardList, TriangleAlert } from '@lucide/vue'
+import { Ban, CircleAlert, CircleCheck, ClipboardList, Clock3 } from '@lucide/vue'
 import { historyStatusColors, summarizeHistory } from '@/data/historyPresentation.js'
 import { t } from '@/i18n/index.js'
 import HistoryMetric from './HistoryMetric.vue'
@@ -19,7 +19,8 @@ const metrics=Object.freeze([
   {key:'total',filter:'all',icon:ClipboardList},
   {key:'completed',filter:'completed',icon:CircleCheck},
   {key:'cancelled',filter:'cancelled',icon:Ban},
-  {key:'failed',filter:'failed',icon:TriangleAlert},
+  {key:'delayed',filter:'delayed',icon:Clock3},
+  {key:'failed',filter:'failed',icon:CircleAlert},
 ])
 const seriesFor = metric => {
   const anchor = props.rangeStart ? new Date(`${props.rangeStart}T00:00:00`) : new Date(props.events[0]?.start || Date.now())
@@ -58,8 +59,8 @@ const comparisonLabel=computed(()=>t(`metrics.${({daily:'vsDay',weekly:'vsWeek',
 </template>
 
 <style scoped>
-.history-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:var(--history-metric-height, 88px);gap:12px;min-width:0;flex:none}
+.history-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:var(--history-metric-height, 88px);gap:12px;min-width:0;flex:none}
 @media(max-width:900px){.history-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:580px){.history-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(min-width:701px) and (max-width:900px) and (orientation:landscape){.history-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}}
+@media(min-width:701px) and (max-width:900px) and (orientation:landscape){.history-summary{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}}
 </style>

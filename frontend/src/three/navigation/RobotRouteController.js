@@ -7,6 +7,14 @@ export const REALTIME_ROBOT_SCALE_MULTIPLIER = 1.4
 export const ROBOT_HIT_TARGET = Object.freeze({ radius: 0.45, height: 0.8, segments: 16 })
 // Robot Status views the AGIBOT face from roughly +X; align that direction with map route forward (+Z).
 const AGIBOT_ROUTE_YAW = -Math.atan2(1, 0.28)
+// Live poses arrive about once per second. Each new pose is walked to at a
+// constant speed over that interval; larger jumps are relocations and snap.
+export const LIVE_POSE_INTERVAL_SECONDS = 1
+const LIVE_POSE_SNAP_DISTANCE = 4
+// An offline robot is drawn grey and faded at its last known position. Grey is
+// reserved for this, so no robot is given a grey identity colour.
+const OFFLINE_GREY = new THREE.Color('#9a9a9a')
+const OFFLINE_OPACITY = 0.55
 
 const samplePolyline = (points, distance) => {
   if (points.length < 2) return { point: points[0]?.clone(), tangent: new THREE.Vector3(0, 0, 1), total: 0 }
@@ -41,11 +49,13 @@ export class RobotRouteController {
     this.mixer = null
     this.selected = false
     this.following = false
-    this.offline = offline
+    this._offline = offline
     this.modelAssetKey = modelAssetKey
     this.emphasis = 1
     this.boundsHeight = targetHeight
     this.targetQuaternion = new THREE.Quaternion()
+    this.liveTarget = null
+    this.liveVelocity = new THREE.Vector3()
     this.entranceAge = null
     this.disposed = false
     const initial = samplePolyline(points, Infinity)
@@ -72,6 +82,7 @@ export class RobotRouteController {
       const source = Array.isArray(object.material) ? object.material : [object.material]
       const materials = source.map((material) => {
         const clone = material.clone()
+        clone.userData.originalColor = clone.color?.clone() || null
         clone.userData.originalEmissive = clone.emissive?.clone() || null
         clone.userData.originalEmissiveIntensity = clone.emissiveIntensity || 0
         clone.userData.originalOpacity = clone.opacity
@@ -126,6 +137,36 @@ export class RobotRouteController {
     this.distance = this.totalDistance * progress
   }
 
+  setLivePose(position, yaw) {
+    if (this.liveTarget && this.liveTarget.distanceTo(position) < 1e-3 && Math.abs(this.liveYaw - yaw) < 1e-3) return
+    const snap = !this.liveTarget || this.wrapper.position.distanceTo(position) > LIVE_POSE_SNAP_DISTANCE
+    this.liveFrom = snap ? position.clone() : this.wrapper.position.clone()
+    this.liveTarget = position.clone()
+    this.liveYaw = yaw
+    this.liveElapsed = snap ? LIVE_POSE_INTERVAL_SECONDS : 0
+    this.liveTargetQuaternion = new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)
+    if (snap) {
+      this.wrapper.position.copy(position)
+      this.wrapper.quaternion.copy(this.liveTargetQuaternion)
+    }
+  }
+
+  clearLivePose() {
+    this.liveTarget = null
+    this.liveVelocity.set(0, 0, 0)
+  }
+
+  getMotion() {
+    return { position: this.getWorldPosition(), velocity: this.liveVelocity.clone() }
+  }
+
+  get offline() { return this._offline }
+  set offline(value) {
+    if (this._offline === Boolean(value)) return
+    this._offline = Boolean(value)
+    this.applySelection()
+  }
+
   setSelected(selected) {
     this.selected = selected
     this.applySelection()
@@ -142,8 +183,9 @@ export class RobotRouteController {
       const materials = Array.isArray(object.material) ? object.material : [object.material]
       materials.forEach((material) => {
         const originalOpacity = material.userData.originalOpacity ?? 1
-        material.opacity = originalOpacity * factor
-        material.transparent = factor < 1 || material.userData.originalTransparent
+        const opacity = factor * (this.offline ? OFFLINE_OPACITY : 1)
+        material.opacity = originalOpacity * opacity
+        material.transparent = opacity < 1 || material.userData.originalTransparent
       })
     })
     this.wrapper.visible = factor > 0
@@ -154,6 +196,8 @@ export class RobotRouteController {
       if (!object.isMesh) return
       const materials = Array.isArray(object.material) ? object.material : [object.material]
       materials.forEach((material) => {
+        const originalColor = material.userData.originalColor
+        if (originalColor) material.color.copy(originalColor).lerp(OFFLINE_GREY, this.offline ? 0.85 : 0)
         if (!material.emissive) return
         material.emissive.copy(this.selected && !this.offline ? this.color : (material.userData.originalEmissive || new THREE.Color(0)))
         material.emissiveIntensity = this.selected && !this.offline ? 0.18 : material.userData.originalEmissiveIntensity
@@ -189,6 +233,12 @@ export class RobotRouteController {
       const yaw = Math.atan2(pose.tangent.x, pose.tangent.z)
       this.targetQuaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)
       this.wrapper.quaternion.slerp(this.targetQuaternion, 1 - Math.exp(-8 * delta))
+    } else if (this.liveTarget) {
+      const previous = this.wrapper.position.clone()
+      this.liveElapsed = Math.min(LIVE_POSE_INTERVAL_SECONDS, this.liveElapsed + Math.max(0, delta))
+      this.wrapper.position.lerpVectors(this.liveFrom, this.liveTarget, this.liveElapsed / LIVE_POSE_INTERVAL_SECONDS)
+      this.wrapper.quaternion.slerp(this.liveTargetQuaternion, 1 - Math.exp(-8 * delta))
+      if (delta > 0) this.liveVelocity.subVectors(this.wrapper.position, previous).divideScalar(delta)
     }
     if (!this.waitingForDoor) this.mixer?.update(delta)
   }

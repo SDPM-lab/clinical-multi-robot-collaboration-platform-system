@@ -71,6 +71,7 @@ public class RobotController : ControllerBase
                 Mode = r.Mode,
                 ModeText = !r.HasTelemetry || r.Status == "離線" ? "離線" : task.Status == RobotTaskStatus.Assigned ? "已指派待執行" : "執行任務中",
                 LastUpdate = r.LastUpdate,
+                PlannedPath = r.PlannedPath,
                 CurrentTaskDetail = new RobotTaskDetailDto
                 {
                     TaskNo = task.TaskCode,

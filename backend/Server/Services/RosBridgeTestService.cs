@@ -10,6 +10,7 @@ public class RosBridgeTestService : BackgroundService
 {
     private readonly ILogger<RosBridgeTestService> _logger;
     private readonly bool _acceptLegacyRmfDispatchReports;
+    private readonly bool _autoConnect;
     private readonly RobotStateStore _store;
     private readonly IServiceScopeFactory _scopeFactory;
     private string _rosBridgeUrl;
@@ -63,9 +64,11 @@ public class RosBridgeTestService : BackgroundService
         _scopeFactory = scopeFactory;
         _logger = logger;
         _acceptLegacyRmfDispatchReports = config.GetValue<bool>("TaskDispatch:AcceptLegacyRmfDispatchReports");
+        _autoConnect = config.GetValue<bool>("RosBridge:AutoConnect");
         _store = store;
         _rosBridgeUrl = config.GetValue<string>("RosBridge:Url") ?? "ws://localhost:9090";
         _store.RosBridgeUrl = _rosBridgeUrl;
+        _shouldConnect = _autoConnect;
     }
 
     public void Connect(string url)
@@ -111,7 +114,10 @@ public class RosBridgeTestService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("RosBridge 服務已啟動，等待使用者連線...");
+        if (_autoConnect)
+            _logger.LogInformation("RosBridge 服務已啟動，將自動連線至 {Url}", _rosBridgeUrl);
+        else
+            _logger.LogInformation("RosBridge 服務已啟動，等待使用者連線...");
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -168,6 +174,26 @@ public class RosBridgeTestService : BackgroundService
         }
     }
 
+    // nav_msgs/Path -> [x, y] points in metres, thinned to at most PlanMaxPoints
+    // (keeping both ends) so seven robots updating every second stay light.
+    private const int PlanMaxPoints = 60;
+    internal static double[][] ReadPlan(JsonElement message)
+    {
+        if (!message.TryGetProperty("poses", out var poses) || poses.ValueKind != JsonValueKind.Array) return [];
+        var points = new List<double[]>();
+        foreach (var stamped in poses.EnumerateArray())
+        {
+            if (stamped.TryGetProperty("pose", out var pose) && pose.TryGetProperty("position", out var position) &&
+                position.TryGetProperty("x", out var x) && x.TryGetDouble(out var px) &&
+                position.TryGetProperty("y", out var y) && y.TryGetDouble(out var py) &&
+                double.IsFinite(px) && double.IsFinite(py))
+                points.Add([Math.Round(px, 3), Math.Round(py, 3)]);
+        }
+        if (points.Count <= PlanMaxPoints) return points.ToArray();
+        var step = (points.Count - 1) / (double)(PlanMaxPoints - 1);
+        return Enumerable.Range(0, PlanMaxPoints).Select(index => points[(int)Math.Round(index * step)]).ToArray();
+    }
+
     private async Task ConnectAndListen(CancellationToken ct)
     {
         using var ws = new ClientWebSocket();
@@ -204,6 +230,34 @@ public class RosBridgeTestService : BackgroundService
 
         var taskSubscription = JsonSerializer.Serialize(new { op = "subscribe", topic = "/task_summaries", type = "rmf_task_msgs/msg/TaskSummary" });
         await ws.SendAsync(Encoding.UTF8.GetBytes(taskSubscription), WebSocketMessageType.Text, true, ct);
+
+        var ppoAssignmentSubscription = JsonSerializer.Serialize(new
+        {
+            op = "subscribe",
+            topic = "/hospital_ppo_assignment",
+            type = "std_msgs/msg/String",
+        });
+        await ws.SendAsync(
+            Encoding.UTF8.GetBytes(ppoAssignmentSubscription),
+            WebSocketMessageType.Text,
+            true,
+            ct);
+
+        // 每台機器人的 Nav2 全域路徑（實際行進路線，繞路時會重新規劃）；每台每秒最多一則。
+        foreach (var registration in _store.GetRegistrations())
+        {
+            var planSubscription = JsonSerializer.Serialize(new
+            {
+                op = "subscribe", topic = $"/{registration.RosName}/plan", type = "nav_msgs/msg/Path",
+                throttle_rate = 1000, queue_length = 1,
+            });
+            await ws.SendAsync(Encoding.UTF8.GetBytes(planSubscription), WebSocketMessageType.Text, true, ct);
+        }
+
+        // PPO 以後端 task_id 回報執行進度；RMF 的 /task_summaries 使用 RMF 自己的 task_id，無法對應。
+        var taskStatusSubscription = JsonSerializer.Serialize(new { op = "subscribe", topic = "/hospital_task_status", type = "std_msgs/msg/String" });
+        await ws.SendAsync(Encoding.UTF8.GetBytes(taskStatusSubscription), WebSocketMessageType.Text, true, ct);
+
         if (_acceptLegacyRmfDispatchReports)
         {
             var dispatchSubscription = JsonSerializer.Serialize(new { op = "subscribe", topic = "/dispatch_states", type = "rmf_task_msgs/msg/DispatchStates" });
@@ -251,16 +305,67 @@ public class RosBridgeTestService : BackgroundService
             if (topic == "/task_summaries")
             {
                 using var scope = _scopeFactory.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleAsync(root.GetProperty("msg"));
+                await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleAsync(root.GetProperty("msg"), "rmf");
                 return;
             }
             if (topic == "/dispatch_states")
             {
                 using var scope = _scopeFactory.CreateScope();
                 if (_acceptLegacyRmfDispatchReports)
-                    await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleDispatchAsync(root.GetProperty("msg"));
+                    await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleDispatchAsync(root.GetProperty("msg"), "rmf");
                 return;
             }
+
+            if (topic is not null && topic.EndsWith("/plan", StringComparison.Ordinal) && topic.Count(c => c == '/') == 2)
+            {
+                _store.UpdatePlan(topic[1..^"/plan".Length], ReadPlan(root.GetProperty("msg")));
+                return;
+            }
+
+            if (topic == "/hospital_task_status")
+            {
+                // std_msgs/String：data 內為 JSON {task_id, state, robot_name}，狀態碼同 TaskSummary。
+                if (!root.GetProperty("msg").TryGetProperty("data", out var statusData) ||
+                    statusData.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(statusData.GetString()))
+                    return;
+                using var statusDocument = JsonDocument.Parse(statusData.GetString()!);
+                using var scope = _scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<RosTaskStatusHandler>().HandleAsync(statusDocument.RootElement, "ppo");
+                return;
+            }
+
+            if (topic == "/hospital_ppo_assignment")
+            {
+                var assignmentMsg =
+                    root.GetProperty("msg");
+
+                if (!assignmentMsg.TryGetProperty(
+                        "data",
+                        out var data) ||
+                    data.ValueKind != JsonValueKind.String)
+                    return;
+
+                var raw = data.GetString();
+
+                if (string.IsNullOrWhiteSpace(raw))
+                    return;
+
+                using var assignmentDocument =
+                    JsonDocument.Parse(raw);
+
+                using var scope =
+                    _scopeFactory.CreateScope();
+
+                await scope.ServiceProvider
+                    .GetRequiredService<RosTaskStatusHandler>()
+                    .HandleDispatchAsync(
+                        assignmentDocument.RootElement
+                    );
+
+                return;
+            }
+
             if (topic != "/fleet_states") return;
 
             var now = DateTimeOffset.Now;

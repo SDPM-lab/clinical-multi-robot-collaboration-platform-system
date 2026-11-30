@@ -25,8 +25,10 @@ public class RobotTask
     public DateTimeOffset? StartedAt { get; set; }
     // 確認任務完成、失敗或取消時記錄；尚未結束時為 null。
     public DateTimeOffset? FinishedAt { get; set; }
+    // 開始執行時機器人所在的 RMF 座標（L1 地圖），供歷史路線畫出「機器人位置 → 來源點」。
+    public double? StartX { get; set; }
+    public double? StartY { get; set; }
     public string? Note { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore]
     public bool Dispatched { get; internal set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

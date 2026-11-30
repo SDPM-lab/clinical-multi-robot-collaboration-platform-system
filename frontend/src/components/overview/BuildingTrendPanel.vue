@@ -3,7 +3,7 @@ import { getRobotVisualTheme } from '@/config/robotVisualThemes.js'
 import { computed, useId, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
 import { robotIds } from '@/data/overviewStatusData.js'
 import { t } from '@/i18n/index.js'
-const props = defineProps({ history: { type: Object, required: true }, source: { type: String, default: '展示資料' } })
+const props = defineProps({ history: { type: Object, required: true } })
 const root = ref(null)
 const plotSize = shallowRef({ width: 300, height: 180 })
 const baseline = computed(() => plotSize.value.height - 32)
@@ -31,7 +31,7 @@ const charts = computed(() => ['floor1','floor2','floor3'].map((floorId, floorIn
   const rows = (props.history[floorId] || []).slice(-5)
   const points = rows.map((row, index) => ({
     time: row.time,
-    observedTimes: row.observedTimes || {},
+    sampleCounts: row.sampleCounts || {},
     values: robotIds.map(id => Number.isFinite(row.batteries?.[id]) ? Math.max(0, Math.min(100, row.batteries[id])) : null),
     x: plotLeft + (index + .5) * (plotSize.value.width - plotLeft - plotRight) / Math.max(1, rows.length),
   }))
@@ -40,7 +40,7 @@ const charts = computed(() => ['floor1','floor2','floor3'].map((floorId, floorIn
 </script>
 <template>
   <div ref="root" class="building-trend-panel" :style="{'--plot-baseline':`${baseline}px`}">
-    <header class="building-trend-heading"><div><h2>全棟電量趨勢</h2><small>{{ source }}</small></div>
+    <header class="building-trend-heading"><div><h2>全棟電量趨勢</h2><small>{{ t('dashboard.observedBatteryHistory') }}</small></div>
       <div class="chart-legend" aria-label="機器人圖例"><span v-for="(id,i) in robotIds" :key="id"><i :style="{background:colors[i]}"></i>{{ id }}</span></div>
     </header>
     <section v-for="chart in charts" :key="chart.floorId" class="floor-chart" :style="{'--floor-index':chart.floorIndex}">
@@ -53,10 +53,10 @@ const charts = computed(() => ['floor1','floor2','floor3'].map((floorId, floorIn
         </defs>
         <g class="chart-axes"><g v-for="tick in [0,50,100]" :key="tick"><line :x1="plotLeft" :x2="plotSize.width-plotRight+2" :y1="chartY(tick)" :y2="chartY(tick)"/><text :x="plotLeft-6" :y="chartY(tick)+3" text-anchor="end">{{tick}}</text></g></g>
         <g v-for="(point,index) in chart.points" :key="point.time">
-          <g v-for="(value,robotIndex) in point.values" :key="robotIndex"><rect v-if="value !== null" class="robot-bar" :x="point.x+(robotIndex-3)*(barWidth+barGap)-barWidth/2" :y="chartY(value)" :width="barWidth" :height="baseline-chartY(value)" :fill="`url(#${gradientPrefix}-${chart.floorId}-${robotIndex})`" :style="{'--bar-index':robotIndex,'--hour-index':index}"><title>{{ point.observedTimes[robotIds[robotIndex]] || point.time }} {{ robotIds[robotIndex] }}：{{value}}%</title></rect></g>
+          <g v-for="(value,robotIndex) in point.values" :key="robotIndex"><rect v-if="value !== null" class="robot-bar" :x="point.x+(robotIndex-3)*(barWidth+barGap)-barWidth/2" :y="chartY(value)" :width="barWidth" :height="baseline-chartY(value)" :fill="`url(#${gradientPrefix}-${chart.floorId}-${robotIndex})`" :style="{'--bar-index':robotIndex,'--hour-index':index}"><title>{{ t('dashboard.batteryAverageDetail', { hour: point.time, robot: robotIds[robotIndex], value: Number(value.toFixed(1)), count: point.sampleCounts[robotIds[robotIndex]] ?? 1 }) }}</title></rect></g>
           <text v-if="index % Math.max(1, Math.ceil(42 * chart.points.length / (plotSize.width - plotLeft - plotRight))) === 0" :x="point.x" :y="baseline + 16" text-anchor="middle" class="time-label">{{ point.time }}</text>
         </g>
-        <text v-if="!chart.points.length" x="140" y="50" text-anchor="middle">尚無歷史資料</text>
+        <text v-if="!chart.points.length" :x="(plotLeft + plotSize.width - plotRight) / 2" :y="chartY(50) - 6" text-anchor="middle">尚無歷史資料</text>
       </svg>
     </section>
   </div>

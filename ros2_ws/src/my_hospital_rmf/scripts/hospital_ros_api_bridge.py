@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import uuid
 from typing import List, Optional
 
 import rclpy
@@ -17,6 +18,10 @@ import uvicorn
 
 
 ROS_TASK_TOPIC_NAME = "/hospital_task_request"
+# Changes every time the simulation starts. The PPO scheduler and RMF keep their
+# task queues in memory, so the backend compares this value to detect a restart
+# and re-dispatch tasks the new simulation does not know about.
+BOOT_ID = str(uuid.uuid4())
 ROS_FLEET_TOPIC_NAME = "/fleet_states"
 
 VALID_TASK_TYPES = {
@@ -46,6 +51,8 @@ class HospitalTaskRequest(BaseModel):
     required_capabilities: List[str] = []
 
     created_at: Optional[float] = None
+
+    scheduled_at: Optional[float] = None
 
     note: Optional[str] = None
 
@@ -106,6 +113,7 @@ class HospitalRosApiBridge(Node):
                 task.required_capabilities
             ),
             "created_at": task.created_at,
+            "scheduled_at": task.scheduled_at,
             "note": task.note,
         }
 
@@ -147,17 +155,17 @@ class HospitalRosApiBridge(Node):
                 str(robot.task_id).strip()
             )
 
-            if task_id:
+            if mode == 1:
+                status = "充電中"
+                mode_text = "充電中"
+                current_task = "充電中"
+
+            elif task_id:
                 status = "執行任務中"
                 mode_text = "執行任務中"
                 current_task = (
                     f"任務中: {task_id}"
                 )
-
-            elif mode == 1:
-                status = "充電中"
-                mode_text = "充電中"
-                current_task = "充電中"
 
             elif mode == 2:
                 status = "移動中"
@@ -180,7 +188,6 @@ class HospitalRosApiBridge(Node):
                         float(
                             robot.battery_percent
                         )
-                        * 100.0
                     )
                 ),
 
@@ -264,6 +271,8 @@ def health():
 
     return {
         "status": "ok",
+
+        "boot_id": BOOT_ID,
 
         "ros_task_topic":
             ROS_TASK_TOPIC_NAME,

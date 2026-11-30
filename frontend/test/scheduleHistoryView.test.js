@@ -12,7 +12,7 @@ vi.mock('@/data/scheduleHistorySource.js',()=>({createHistorySource:()=>computed
 
 const makeHistoryEvents=()=>{
  const today=dayKey(new Date()),yesterday=addDays(today,-1)
- const make=(id,date,start,end,status,priority,routeCoordinates)=>({id,taskId:`H${id}`,title:'藥品配送',robotId:'robot-a',robotName:'C01',start:`${date}T${start}`,end:`${date}T${end}`,startLocation:'Pharmacy',endLocation:'Nurse Reception',status,priority,routeCoordinates,requiredCapabilities:['Navigation','medication_delivery'],note:'Keep refrigerated',createdAt:`${date}T07:00:00`})
+ const make=(id,date,start,end,status,priority,routeCoordinates)=>({id,taskId:`H${id}`,title:'藥品配送',robotId:'C01',robotName:'C01',start:`${date}T${start}`,end:`${date}T${end}`,startLocation:'Pharmacy',endLocation:'Nurse Reception',status,priority,routeCoordinates,requiredCapabilities:['Navigation','medication_delivery'],note:'Keep refrigerated',createdAt:`${date}T07:00:00`})
  return [
   make('001',today,'10:00:00','10:35:00','completed','high',[[180,330],[530,270]]),
   make('002',today,'09:00:00','09:35:00','cancelled','normal',[[250,270],[570,440]]),
@@ -23,13 +23,13 @@ const makeHistoryEvents=()=>{
 }
 
 const makeRobotRoster=()=>[
- {id:'robot-a',name:'C01',robotType:'clean'},
- {id:'robot-b',name:'C02',robotType:'clean'},
- {id:'robot-hospital_robot_3',name:'M01',robotType:'medical'},
- {id:'robot-hospital_robot_4',name:'M02',robotType:'medical'},
- {id:'robot-hospital_robot_5',name:'W01',robotType:'ward'},
- {id:'robot-hospital_robot_6',name:'W02',robotType:'ward'},
- {id:'robot-hospital_robot_7',name:'W03',robotType:'ward'},
+ {id:'C01',name:'C01',robotType:'clean'},
+ {id:'C02',name:'C02',robotType:'clean'},
+ {id:'M01',name:'M01',robotType:'medical'},
+ {id:'M02',name:'M02',robotType:'medical'},
+ {id:'W01',name:'W01',robotType:'ward'},
+ {id:'W02',name:'W02',robotType:'ward'},
+ {id:'W03',name:'W03',robotType:'ward'},
 ]
 
 beforeEach(()=>{historyControl.events=makeHistoryEvents();historyControl.robots=makeRobotRoster();vi.stubGlobal('ResizeObserver',class{observe(){} disconnect(){}})})
@@ -48,15 +48,15 @@ describe('schedule history dashboard',()=>{
   expect(wrapper.get('.history-column-head').text()).toContain('開始延遲')
   expect(wrapper.get('.task-record').text()).not.toContain('開始延遲')
   expect(wrapper.get('.delay-label').text()).toBe('—')
-  expect(wrapper.findAll('.task-timeline li')).toHaveLength(1)
+  expect(wrapper.get('.history-detail').text()).not.toContain('任務歷程') // the timeline section was removed
   wrapper.unmount()
  })
  it('shows a compact status strip, task list, route and history details',async()=>{
   const wrapper=await ready()
   const cards=wrapper.findAll('.history-metric')
-  expect(cards).toHaveLength(4)
-  expect(cards.map(card=>card.find('.metric-label').text())).toEqual(['任務總數','已完成','已取消','失敗'])
-  expect(cards.map(card=>card.attributes('data-status'))).toEqual(['all','completed','cancelled','failed'])
+  expect(cards).toHaveLength(5)
+  expect(cards.map(card=>card.find('.metric-label').text())).toEqual(['任務總數','已完成','已取消','延遲','失敗'])
+  expect(cards.map(card=>card.attributes('data-status'))).toEqual(['all','completed','cancelled','delayed','failed'])
   expect(cards.every(card=>card.find('.metric-icon').exists())).toBe(true)
   expect(cards.every(card=>card.get('.history-metric-reading').findAll(':scope > *').length===2)).toBe(true)
   expect(cards.every(card=>card.find('.metric-sparkline .spark-line').exists())).toBe(true)
@@ -90,11 +90,12 @@ describe('schedule history dashboard',()=>{
   expect(wrapper.get('.list-header').find('.view-switch').exists()).toBe(true)
   expect(wrapper.findAll('.history-row').length).toBeGreaterThan(1)
   expect(wrapper.get('.history-detail').text()).toContain('任務路線')
-  expect(wrapper.get('.history-detail').text()).toContain('任務歷程')
-  expect(wrapper.get('.task-record').text()).toContain('Keep refrigerated')
-  expect(wrapper.get('.task-record').text()).toContain('導航')
-  expect(wrapper.get('.task-record').text()).toContain('藥品配送')
+  expect(wrapper.get('.history-detail').text()).not.toContain('任務歷程')
+  // Task details keeps robot and times only; source, destination, status,
+  // note and capabilities are left out to give the route panel room.
   expect(wrapper.get('.task-record').text()).toContain('建立時間')
+  expect(wrapper.get('.task-record').text()).toContain('Keep refrigerated') // the note stays
+  for (const removed of ['導航', '來源點', '目的地', '所需能力']) expect(wrapper.get('.task-record').text()).not.toContain(removed)
   expect(wrapper.find('.task-record h3').exists()).toBe(false)
   expect(wrapper.get('.history-side-column').element.firstElementChild.classList.contains('task-record-panel')).toBe(true)
   expect(wrapper.get('.task-record-panel h2').text()).toContain(wrapper.get('.detail-header h2 span').text())
@@ -105,6 +106,8 @@ describe('schedule history dashboard',()=>{
   wrapper.unmount()
  })
  it('uses summary cards as status filters and preserves search and advanced filters',async()=>{
+  const delayed={...historyControl.events[0],id:'delayed',taskId:'T0099',status:'delayed'}
+  historyControl.events.push(delayed)
   const wrapper=await ready()
   const cards=wrapper.findAll('.history-metric')
   await cards[1].trigger('click')
@@ -114,7 +117,7 @@ describe('schedule history dashboard',()=>{
   expect(wrapper.findAll('.history-row').every(row=>row.find('[data-status=cancelled]').exists())).toBe(true)
   await cards[3].trigger('click')
   expect(wrapper.findAll('.history-row').length).toBeGreaterThan(0)
-  expect(wrapper.findAll('.history-row').every(row=>row.find('[data-status=failed]').exists())).toBe(true)
+  expect(wrapper.findAll('.history-row').every(row=>row.find('[data-status=delayed]').exists())).toBe(true)
   await cards[0].trigger('click')
   expect(wrapper.findAll('.history-row').length).toBeGreaterThan(3)
   await wrapper.get('.icon-control').trigger('click')
@@ -140,8 +143,8 @@ describe('schedule history dashboard',()=>{
  it('shows the seven registered backend robots and filters using their backend IDs',async()=>{
   const today=dayKey(new Date())
   historyControl.events=[
-   {...makeHistoryEvents()[0],id:'robot-a-task',robotId:'robot-a',start:`${today}T10:00:00`,end:`${today}T10:35:00`},
-   {...makeHistoryEvents()[0],id:'robot-m01-task',taskId:'HM01',robotId:'robot-hospital_robot_3',robotName:'M01',start:`${today}T09:00:00`,end:`${today}T09:35:00`},
+   {...makeHistoryEvents()[0],id:'robot-a-task',robotId:'C01',start:`${today}T10:00:00`,end:`${today}T10:35:00`},
+   {...makeHistoryEvents()[0],id:'robot-m01-task',taskId:'HM01',robotId:'M01',robotName:'M01',start:`${today}T09:00:00`,end:`${today}T09:35:00`},
   ]
   const wrapper=await ready()
   await wrapper.get('.icon-control').trigger('click')
@@ -213,10 +216,10 @@ describe('schedule history dashboard',()=>{
   await wrapper.vm.$nextTick()
   expect(wrapper.get('.schedule-history-page').attributes('aria-label')).toBe('Schedule History')
   expect(wrapper.get('.history-search input').attributes('placeholder')).toBe('Search tasks, robots or locations')
-  expect(wrapper.findAll('.metric-label').map(item=>item.text())).toEqual(['Total tasks','Completed','Cancelled','Failed'])
+  expect(wrapper.findAll('.metric-label').map(item=>item.text())).toEqual(['Total tasks','Completed','Cancelled','Delayed','Failed'])
   expect(wrapper.findAll('.view-switch button').map(item=>item.text())).toEqual(['Daily','Weekly','Monthly'])
   expect(wrapper.get('.history-row').get('.row-time').text()).toContain('–')
-  expect(wrapper.get('.history-detail').text()).toContain('Task timeline')
+  expect(wrapper.get('.history-detail').text()).not.toContain('Task timeline')
   expect(localStorage.getItem('hospital-rmf-locale')).toBe('en')
   wrapper.unmount()
  })
@@ -224,13 +227,36 @@ describe('schedule history dashboard',()=>{
 
 it('uses arrow direction and color that consistently follow the signed trend',()=>{
  const record=status=>({status,start:'2026-09-16T09:00:00',end:'2026-09-16T09:30:00'})
- const wrapper=mount(HistorySummary,{props:{period:'weekly',events:[record('completed'),record('completed')],previousEvents:[record('completed'),record('cancelled'),record('failed')]}})
+ const wrapper=mount(HistorySummary,{props:{period:'weekly',events:[record('completed'),record('completed')],previousEvents:[record('completed'),record('cancelled'),record('failed'),record('delayed')]}})
  const cards=wrapper.findAll('.history-metric')
- expect(cards.map(card=>card.find('.metric-trend').attributes('data-tone'))).toEqual(['bad','good','bad','bad'])
+ expect(cards.map(card=>card.find('.metric-trend').attributes('data-tone'))).toEqual(['bad','good','bad','good','good'])
  expect(cards[0].find('.lucide-arrow-down').exists()).toBe(true)
  expect(cards[1].find('.lucide-arrow-up').exists()).toBe(true)
  expect(cards[2].find('.lucide-arrow-down').exists()).toBe(true)
  expect(cards[2].find('.metric-trend').text()).toContain('-1')
  expect(cards[3].find('.metric-trend').text()).toContain('-1')
+ expect(cards[4].find('.metric-trend').text()).toContain('-1')
  wrapper.unmount()
+})
+
+it('draws history routes by waypoint name, including rooms outside the demo list, and lists their stops', async () => {
+  const { default: navigation } = await import('../public/generated/rmf-navigation.json')
+  const { default: HospitalMiniMap } = await import('@/components/dispatch/HospitalMiniMap.vue')
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => navigation }))
+  const w = mount(HospitalMiniMap, { props: { robots: [], source: 'Consultation Room 3', destination: 'Laboratory',
+    sourceWaypoint: 'consult_3_2', destinationWaypoint: 'lab', compact: true, historical: true, readOnly: true } })
+  await flushPromises()
+  expect(w.findAll('polyline.estimate-route')).toHaveLength(1)
+  const { start, stops } = w.emitted('route-stops').at(-1)[0]
+  expect(start).toBeNull()
+  expect(stops[0]).toBe('consult_3_2')
+  expect(stops.at(-1)).toBe('lab')
+  // With the robot's start pose, the drawn route begins there and the start is reported.
+  const pharmacy = navigation.namedWaypoints.find((point) => point.name === 'pharmacy')
+  await w.setProps({ startPosition: { x: pharmacy.x, y: pharmacy.y } })
+  expect(w.emitted('route-stops').at(-1)[0].start).toBe('pharmacy')
+  expect(w.find('.robot-node text').text()).toBe('C01')
+  w.unmount()
+  vi.unstubAllGlobals()
 })
