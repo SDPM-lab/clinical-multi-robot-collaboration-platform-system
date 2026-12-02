@@ -684,7 +684,6 @@ onBeforeUnmount(() => {
   --surface-glass-strong:rgba(255,255,255,.68);
   --glass-border:rgba(255,255,255,.72);
   --overview-stage-background:radial-gradient(circle at 52% 38%,rgba(255,255,255,.5),transparent 48%),linear-gradient(145deg,#eef2f5 0%,var(--bg-map,#E8EDF2) 54%,#e3e9ee 100%);
-  --overview-completion-background:linear-gradient(160deg,#fff8df 0%,#fff1bd 58%,#f7e7a5 100%);
   --primary-blue:var(--overview-accent);
   --primary-blue-soft:var(--overview-accent-soft);
   --success-teal:var(--overview-yellow-text);
@@ -715,7 +714,6 @@ onBeforeUnmount(() => {
   --surface-glass-strong:rgba(73,56,51,.98);
   --glass-border:rgba(255,243,236,.10);
   --overview-stage-background:var(--app-background-image);
-  --overview-completion-background:linear-gradient(160deg,#654d46 0%,#5b453f 68%,#55423d 100%);
   --search-border:rgba(255,243,236,.12);
   --search-border-active:var(--theme-primary-border);
   --icon-button-background:rgba(73,56,51,.96);

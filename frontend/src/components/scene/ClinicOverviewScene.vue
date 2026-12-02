@@ -7,7 +7,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { createGltfLoader, runtimeModelUrl } from '@/three/loaders/createGltfLoader.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import SharedLoading from '@/components/SharedLoading.vue'
-import { webglProfile } from '@/three/webglProfile.js'
+import { overviewPixelRatio, webglProfile } from '@/three/webglProfile.js'
 import { clinicOverviewModelUrl } from '@/data/clinicOverviewData.js'
 import { applyOverviewArchitecturalMaterials, enhanceOverviewModelSaturation } from '@/three/overviewArchitecturalMaterials.js'
 import { captureOverviewOriginalState, restoreOverviewOriginalState } from '@/three/overviewOriginalState.js'
@@ -75,7 +75,8 @@ let camera
 let controls
 let layoutRoot
 let modelRoot
-let frameId
+let frameId = null
+let renderSize
 let resizeObserver
 let loadGeneration = 0
 let cameraTween
@@ -309,6 +310,8 @@ const applyModelLayout = () => {
   layoutRoot.rotation.set(Number(preset.rotation.x) || 0, Number(preset.rotation.y) || 0, Number(preset.rotation.z) || 0)
   layoutRoot.updateMatrixWorld(true)
   fitOverviewShadow(scene, layoutRoot)
+  renderer.shadowMap.needsUpdate = true
+  requestRender()
 }
 
 const applyCameraPreset = (preset) => {
@@ -326,6 +329,7 @@ const applyCameraPreset = (preset) => {
   camera.lookAt(target)
   controls?.update()
   emitCameraState()
+  requestRender()
   return true
 }
 
@@ -337,6 +341,8 @@ const applyFloorAppearance = () => {
   const sharedStructures = new Set(sharedBuildingObjects)
   const hiddenLights = new Set(ceilingLightMeshes)
   renderer.clippingPlanes = []
+  renderer.shadowMap.needsUpdate = true
+  requestRender()
 
   modelRoot.traverse((object) => {
     if (!object.isMesh) return
@@ -386,6 +392,7 @@ const restoreOverviewHome = () => {
     toTarget: new THREE.Vector3(preset.target.x, preset.target.y, preset.target.z),
     viewKey: 'all',
   }
+  requestRender()
 }
 
 const frameSelection = (animate = true) => {
@@ -426,6 +433,7 @@ const frameSelection = (animate = true) => {
   camera.near = Math.max(0.05, distance / 140)
   camera.far = Math.max(120, distance + size.length() * 8)
   camera.updateProjectionMatrix()
+  requestRender()
 
   if (!duration) {
     camera.position.copy(targetPosition)
@@ -476,34 +484,43 @@ const emitFloorAnchors = () => {
 const applyTheme = () => {
   if (!renderer || !scene) return
   renderer.toneMappingExposure = overviewLighting.exposure
+  requestRender()
 }
 
-const animate = (time) => {
+const requestRender = () => {
+  if (disposed || graphicsError.value || !renderer || frameId !== null) return
+  frameId = requestAnimationFrame(renderFrame)
+}
+
+const renderFrame = (time) => {
+  frameId = null
   if (disposed || graphicsError.value) return
-  if (renderer?.getContext().isContextLost()) { failGraphics(new Error('WebGL context lost')); return }
   try {
-  if (cameraTween) {
-    const progress = Math.min((time - cameraTween.startedAt) / cameraTween.duration, 1)
-    const eased = easeOutQuint(progress)
-    camera.position.lerpVectors(cameraTween.fromPosition, cameraTween.toPosition, eased)
-    const target = new THREE.Vector3().lerpVectors(cameraTween.fromTarget, cameraTween.toTarget, eased)
-    camera.userData.target = target
-    controls?.target.copy(target)
-    camera.lookAt(target)
-    if (progress === 1) {
-      const completedViewKey = cameraTween.viewKey
-      cameraTween = null
-      controls?.target.copy(target)
-      controls?.update()
-      camera.userData.viewKey = completedViewKey || (String(props.activeFloor) === 'all' ? 'all' : `floor${props.activeFloor}`)
-      emitCameraState()
+    if (renderer.getContext().isContextLost()) {
+      failGraphics(new Error('WebGL context lost'))
+      return
     }
-  }
-  if (controls?.enabled) controls.update()
-  emitFloorAnchors()
-  updateHospitalMarker()
-  renderer?.render(scene, camera)
-  frameId = requestAnimationFrame(animate)
+    if (cameraTween) {
+      const progress = Math.min((time - cameraTween.startedAt) / cameraTween.duration, 1)
+      const eased = easeOutQuint(progress)
+      camera.position.lerpVectors(cameraTween.fromPosition, cameraTween.toPosition, eased)
+      const target = camera.userData.target.lerpVectors(cameraTween.fromTarget, cameraTween.toTarget, eased)
+      controls.target.copy(target)
+      camera.lookAt(target)
+      if (progress === 1) {
+        const completedViewKey = cameraTween.viewKey
+        cameraTween = null
+        controls.update()
+        camera.userData.viewKey = completedViewKey || (String(props.activeFloor) === 'all' ? 'all' : `floor${props.activeFloor}`)
+        emitCameraState()
+      }
+    }
+    if (controls.enabled) controls.update()
+    camera.updateMatrixWorld()
+    emitFloorAnchors()
+    updateHospitalMarker()
+    renderer.render(scene, camera)
+    if (cameraTween) requestRender()
   } catch (error) { failGraphics(error) }
 }
 
@@ -513,6 +530,7 @@ const loadModel = () => {
   loadError.value = false
   modelProgress.value = 0
   disposeModel()
+  requestRender()
   createGltfLoader().load(runtimeModelUrl(clinicOverviewModelUrl), (gltf) => {
     if (generation !== loadGeneration || graphicsError.value) {
       disposeDetachedScene(gltf.scene)
@@ -548,8 +566,11 @@ const resize = () => {
   if (!host.value || !renderer || !camera) return
   const { width, height } = host.value.getBoundingClientRect()
   if (!width || !height) return
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, renderProfile.maxPixelRatio))
-  renderer.setSize(width, height, false)
+  const pixelRatio = overviewPixelRatio(renderProfile, width, height, window.devicePixelRatio || 1)
+  if (renderSize?.width === width && renderSize.height === height && renderSize.pixelRatio === pixelRatio) return
+  renderer.setDrawingBufferSize(width, height, pixelRatio)
+  renderSize = { width, height, pixelRatio }
+  requestRender()
   camera.aspect = width / height
   camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(31 / 2)) * Math.max(1, (1366 / 768) / camera.aspect)))
   camera.updateProjectionMatrix()
@@ -651,7 +672,9 @@ onMounted(() => {
   renderer.setClearAlpha(0)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.transmissionResolutionScale = renderProfile.transmissionResolutionScale
   renderer.shadowMap.enabled = true
+  renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.domElement.setAttribute('aria-label', t('dashboard.sceneModel'))
   renderer.domElement.addEventListener('webglcontextlost', onContextLost)
@@ -669,6 +692,7 @@ onMounted(() => {
   controls.minDistance = 6
   controls.maxDistance = 100
   controls.enabled = props.cameraDebug && props.interactionTarget === 'camera'
+  controls.addEventListener('change', requestRender)
   controls.addEventListener('end', onCameraControlEnd)
 
   const pmrem = new THREE.PMREMGenerator(renderer)
@@ -684,7 +708,6 @@ onMounted(() => {
   resizeObserver.observe(host.value)
   resize()
   loadModel()
-  frameId = requestAnimationFrame(animate)
   } catch (error) { failGraphics(error) }
 })
 
@@ -702,6 +725,7 @@ onBeforeUnmount(() => {
     renderer.domElement.removeEventListener('contextmenu', onContextMenu)
     renderer.domElement.removeEventListener('wheel', onWheel)
   }
+  controls?.removeEventListener('change', requestRender)
   controls?.removeEventListener('end', onCameraControlEnd)
   controls?.dispose()
   disposeModel()

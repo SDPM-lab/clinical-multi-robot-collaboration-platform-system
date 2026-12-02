@@ -14,7 +14,6 @@ export const overviewBuildingColors = Object.freeze({
 // A small neutral fill lifts only the context buildings' unlit faces.
 export const overviewBuildingFill = Object.freeze({ color: '#FFFFFF', intensity: .42 })
 export const overviewThemeVars = Object.freeze({
-  '--overview-completion-backdrop': 'blur(2px)',
   '--overview-accent': overviewPalette.accent,
   '--overview-yellow': overviewPalette.yellow,
   '--overview-ink': overviewPalette.ink,
