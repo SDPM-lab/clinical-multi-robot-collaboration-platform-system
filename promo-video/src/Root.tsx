@@ -1,3 +1,11 @@
+import { RobotStatusPhaseAuthenticUI, RobotStatusPhaseAuthenticUIV2 } from "./RobotStatusPhaseAuthenticUI";
+import { RobotStatusPhaseAuthenticUIV3 } from "./RobotStatusPhaseAuthenticUIV3";
+import { MASTER_CUT_FRAMES, MediSyncMasterCut } from "./master/MediSyncMasterCut";
+import { MASTER_CUT_V3_FRAMES, MediSyncMasterCutV3 } from "./master/MediSyncMasterCutV3";
+import { MASTER_CUT_V2_FRAMES, MediSyncMasterCutV2 } from "./master/MediSyncMasterCutV2";
+import { PPOSchedulingPrototypeV12, PPOSchedulingPrototypeV13, PPOSchedulingPrototypeV14 } from "./PPOSchedulingPrototypeV12";
+import { PPOSchedulingPrototypeV11 } from "./PPOSchedulingPrototypeV11";
+import { PPOSchedulingPrototypeV10, PPO_V10_FRAMES } from "./PPOSchedulingPrototypeV10";
 import { MediSyncEcosystemFinaleV7, MediSyncEcosystemFinaleV8 } from "./MediSyncEcosystemFinaleV7";
 import { MediSyncEcosystemFinaleV2 } from "./MediSyncEcosystemFinaleV2";
 import { MediSyncEcosystemFinaleV3 } from "./MediSyncEcosystemFinaleV3";
@@ -68,6 +76,9 @@ export const RemotionRoot: React.FC = () => {
   return (
     <>
       <MyComposition />
+      <Composition id="MediSync-MasterCut" component={MediSyncMasterCut} width={1920} height={1080} fps={30} durationInFrames={MASTER_CUT_FRAMES} />
+      <Composition id="MediSync-MasterCut-V3" component={MediSyncMasterCutV3} width={1920} height={1080} fps={30} durationInFrames={MASTER_CUT_V3_FRAMES} />
+      <Composition id="MediSync-MasterCut-V2" component={MediSyncMasterCutV2} width={1920} height={1080} fps={30} durationInFrames={MASTER_CUT_V2_FRAMES} />
       <Folder name="Brand-Finale">
         <Composition id="MediSyncEcosystemFinaleV2" component={MediSyncEcosystemFinaleV2} width={1920} height={1080} fps={30} durationInFrames={330} />
         <Composition id="MediSyncEcosystemFinaleV3" component={MediSyncEcosystemFinaleV3} width={1920} height={1080} fps={30} durationInFrames={330} />
@@ -80,6 +91,9 @@ export const RemotionRoot: React.FC = () => {
       <Composition id="MediSyncValuesPhaseV1" component={MediSyncValuesPhaseV1} width={1920} height={1080} fps={30} durationInFrames={120} />
       <Composition id="RobotStatusPhaseV13" component={RobotStatusPhaseV13} width={1920} height={1080} fps={30} durationInFrames={345} />
       <Composition id="RobotStatusPhaseV14" component={RobotStatusPhaseV14} width={1920} height={1080} fps={30} durationInFrames={330} />
+      <Composition id="RobotStatusPhase-AuthenticUI" component={RobotStatusPhaseAuthenticUI} width={1920} height={1080} fps={30} durationInFrames={330} />
+      <Composition id="RobotStatusPhase-AuthenticUI-V2" component={RobotStatusPhaseAuthenticUIV2} width={1920} height={1080} fps={30} durationInFrames={330} />
+      <Composition id="RobotStatusPhase-AuthenticUI-V3" component={RobotStatusPhaseAuthenticUIV3} width={1920} height={1080} fps={30} durationInFrames={240} />
       <Composition id="ScheduleHistoryPhaseV1" component={ScheduleHistoryPhaseV1} width={1920} height={1080} fps={30} durationInFrames={360} />
       <Composition id="ScheduleHistoryPhaseV2" component={ScheduleHistoryPhaseV2} width={1920} height={1080} fps={30} durationInFrames={360} />
       <Composition id="ScheduleHistoryPhaseV3" component={ScheduleHistoryPhaseV3} width={1920} height={1080} fps={30} durationInFrames={360} />
@@ -115,6 +129,12 @@ export const RemotionRoot: React.FC = () => {
         width={1920} height={1080} fps={30} durationInFrames={450} />
       <Composition id="LiveMapTrackingPrototype" component={LiveMapTrackingPrototype}
         width={1920} height={1080} fps={30} durationInFrames={420} />
+      <Composition id="PPOSchedulingPrototypeV14" component={PPOSchedulingPrototypeV14} width={1920} height={1080} fps={30} durationInFrames={750} />
+      <Composition id="PPOSchedulingPrototypeV13" component={PPOSchedulingPrototypeV13} width={1920} height={1080} fps={30} durationInFrames={750} />
+      <Composition id="PPOSchedulingPrototypeV12" component={PPOSchedulingPrototypeV12} width={1920} height={1080} fps={30} durationInFrames={750} />
+      <Composition id="PPOSchedulingPrototypeV11" component={PPOSchedulingPrototypeV11} width={1920} height={1080} fps={30} durationInFrames={750} />
+      <Composition id="PPOSchedulingPrototypeV10" component={PPOSchedulingPrototypeV10}
+        width={1920} height={1080} fps={30} durationInFrames={PPO_V10_FRAMES} />
       <Composition id="PPOSchedulingPrototypeV9" component={PPOSchedulingPrototypeV9}
         width={1920} height={1080} fps={30} durationInFrames={720} />
       <Composition id="PPOSchedulingPrototypeV8" component={PPOSchedulingPrototypeV8}

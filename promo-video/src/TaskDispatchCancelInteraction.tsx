@@ -30,8 +30,8 @@ const dialogButton: CSSProperties = {
   minWidth: 96, height: 42, padding: "0 12px", border: 0, borderRadius: 7, font: "inherit",
 };
 
-export const CancelDialog = ({opacity, submitting}: {opacity: number; submitting: boolean}) =>
-  <AbsoluteFill style={{display: "grid", placeItems: "center", background: "#24313c5c", backdropFilter: "blur(5px)", opacity}}>
+export const CancelDialog = ({opacity, submitting, clean = false}: {opacity: number; submitting: boolean; clean?: boolean}) =>
+  <AbsoluteFill style={{display: "grid", placeItems: "center", background: "#24313c5c", backdropFilter: clean ? "blur(2px)" : "blur(5px)", opacity}}>
     <section role="alertdialog" aria-label="Cancel this task?" aria-busy={submitting}
       style={{
         position: "relative", width: 480, height: 186, boxSizing: "border-box", padding: 28,
@@ -43,7 +43,7 @@ export const CancelDialog = ({opacity, submitting}: {opacity: number; submitting
         Cancel {cancellationTask.code} “{cancellationTask.title}”? It will appear in Schedule History.
       </p>
       <div style={{position: "absolute", bottom: 28, right: 28, display: "flex", gap: 12}}>
-        <button type="button" style={{...dialogButton, background: "#f3efec", outline: submitting ? undefined : "2px solid #fb9966", outlineOffset: 2}} disabled={submitting}>Keep task</button>
+        <button type="button" style={{...dialogButton, background: "#f3efec", outline: clean || submitting ? "none" : "2px solid #fb9966", outlineOffset: 2}} disabled={submitting}>Keep task</button>
         <button type="button" style={{...dialogButton, color: "#fff", background: "#c85c50", opacity: submitting ? .65 : 1}} disabled={submitting}>{submitting ? "Cancelling…" : "Cancel task"}</button>
       </div>
     </section>

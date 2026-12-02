@@ -89,21 +89,24 @@ function renderFrame(frame) {
     // Retain native panel dimensions while the parent column opens.
     const side = route.parentElement;
     side.style.gridTemplateColumns = `${sideWidth}px`;
-    const detailsProgress = step(frame, 262, 300);
-    const routeProgress = step(frame, 279, 326);
+    // ?fast=1 (master cut): panels open right after the row click instead of ~1.2 s later.
+    const fast = new URLSearchParams(location.search).get("fast") === "1";
+    const T = fast ? (a, b) => step(frame, 229 + (a - 262) * .5, 229 + (b - 262) * .5) : (a, b) => step(frame, a, b);
+    const detailsProgress = T(262, 300);
+    const routeProgress = T(279, 326);
     details.style.clipPath = detailsProgress === 1 ? "none"
       : `inset(0 ${100 * (1 - detailsProgress)}% 0 0 round 14px)`;
-    details.style.opacity = step(frame, 262, 271);
+    details.style.opacity = T(262, 271);
     route.style.clipPath = routeProgress === 1 ? "none"
       : `inset(0 0 ${100 * (1 - routeProgress)}% 0 round 14px)`;
-    route.style.opacity = step(frame, 279, 287);
-    route.querySelector(".route-map").style.opacity = step(frame, 289, 315);
+    route.style.opacity = T(279, 287);
+    route.querySelector(".route-map").style.opacity = T(289, 315);
     elements(".task-route-steps li").forEach((row, index) => {
-      row.style.opacity = step(frame, 321 + index * 11, 335 + index * 11);
+      row.style.opacity = T(321 + index * 11, 335 + index * 11);
     });
     if (routeLine) {
       routeLine.style.strokeDasharray = "1";
-      routeLine.style.strokeDashoffset = 1 - step(frame, 302, 335);
+      routeLine.style.strokeDashoffset = 1 - T(302, 335);
     }
   } else {
     details.style.clipPath = `inset(0 0 0 ${100 * (1 - step(frame, 269, 304))}% round 14px)`;

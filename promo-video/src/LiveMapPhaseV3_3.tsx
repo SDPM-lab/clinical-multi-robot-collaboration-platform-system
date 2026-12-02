@@ -1,3 +1,4 @@
+import { useMasterCut } from "./master/MasterCut";
 import {AbsoluteFill, Audio, Easing, Freeze, Img, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame} from "remotion";
 import captions from "./live-map-phase-v3-2-captions.json";
 import fleetCapture from "./live-map-phase-v3-1-capture.json";
@@ -55,7 +56,8 @@ export const LiveMapPhaseV3_3=()=>{
   const outputFrame=useCurrentFrame();
   const f=Math.min(outputFrame,539);
   const s=f<420?capture.frames[f]:fleetCapture.frames[f-420];
-  const caption=captions.find(({from,to})=>outputFrame>=from&&outputFrame<to);
+  const master=useMasterCut();
+  const caption=master?undefined:captions.find(({from,to})=>outputFrame>=from&&outputFrame<to);
   const handoff=smooth(f,10,53);
   const shot=f<60?0:f<150?1:f<240?2:f<420?3:4;
   const mode=f<300?0:f<360?1:2;
@@ -179,6 +181,6 @@ export const LiveMapPhaseV3_3=()=>{
         padding:"10px 15px",fontSize:20,fontWeight:750,opacity:statusReveal}}>7 robots · {s.progress>=1?"2 active · 1 arrived":"3 active missions"} · Simulated</div>
     </>}
     {caption&&<div style={{position:"absolute",bottom:27,alignSelf:"center",background:ink,color:"white",padding:"8px 20px",borderRadius:8,fontSize:30}}>{caption.text}</div>}
-    <Audio src={staticFile("live-map-phase-v3-2/voice.wav")}/><Audio src={staticFile("live-map-phase-v3-2/score.wav")}/>
+    {!master&&<Audio src={staticFile("live-map-phase-v3-2/voice.wav")}/>}{!master&&<Audio src={staticFile("live-map-phase-v3-2/score.wav")}/>}
   </AbsoluteFill>;
 };

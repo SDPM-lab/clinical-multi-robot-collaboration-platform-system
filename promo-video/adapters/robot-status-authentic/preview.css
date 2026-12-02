@@ -1,0 +1,77 @@
+html[data-theme="light"], html[data-theme="light"] body {
+  background: transparent;
+}
+.robot-hmi {
+  inset: 68px 0 0;
+}
+.robot-hmi .robot-digital-twin-stage { grid-column: 2; grid-row: 1; }
+.robot-hmi .robot-inspector { grid-column: 3; grid-row: 1; }
+.robot-hmi .robot-left-hmi { grid-column: 1; grid-row: 1; }
+.robot-hmi .robot-picker { scroll-behavior: auto; }
+.robot-hmi .robot-info-card__connection-icon::after,
+.robot-hmi .thermal-dial,
+.robot-hmi .battery-liquid::before { animation: none; }
+.robot-hmi .robot-stage-status,
+.robot-hmi .robot-info-card,
+.robot-hmi .robot-list-item,
+.robot-hmi .hmi-gauge { transition: none; }
+body[data-film-browse] .robot-left-hmi {
+  position: absolute;
+  z-index: 8;
+  top: 48px;
+  left: 222px;
+  width: 430px;
+  height: 493px;
+  transform-origin: 0 0;
+}
+/* While browsing, the site's active card keeps its normal card look; the selected state is drawn
+   by the [data-film-target] overlay below so it can fade in frame by frame. Values match robotHmi.css
+   (.robot-list-item base and .is-active: primary 17% fill, 44% border, 12% glow). */
+body[data-film-browse] .robot-picker .robot-list-item.is-active {
+  background: var(--info-background);
+  border: var(--info-border);
+  box-shadow: 0 3px 12px #00000005;
+}
+body[data-film-browse] .robot-picker .robot-list-item[data-film-target] { position: relative; isolation: isolate; }
+body[data-film-browse] .robot-picker .robot-list-item[data-film-target]::after {
+  content: "";
+  position: absolute;
+  z-index: -1; /* above the card background, below its text and thumbnail */
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--theme-primary) 17%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 44%, transparent);
+  box-shadow: 0 4px 15px color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  opacity: var(--film-sel, 0);
+}
+body[data-film-browse] .robot-inspector,
+body[data-film-browse] .robot-digital-twin-stage {
+  pointer-events: none;
+}
+/* The render gate already waits for a loaded model. Omit the website loader's
+   timed leave transition from frames captured immediately after readiness. */
+.robot-hmi.stage-ready .robot-viewport .scene-message { display: none; }
+/* Cards scroll by translate during the film (see preview.js), so the native scrollbar would sit at
+   the top while the content moves; hide it while browsing. */
+body[data-film-browse] .robot-picker { scrollbar-width: none; }
+body[data-film-browse] .robot-picker::-webkit-scrollbar { display: none; }
+
+body[data-film-v2][data-film-browse] .robot-left-hmi {
+  left: 146px;
+  top: 29px;
+  height: 470px;
+}
+
+/* V3: the page sits centred with generous padding, like the other MediSync phases (no navbar
+   strip, no edge-to-edge layout). The site's own grid reflows inside the smaller box. */
+body[data-film-v3] .robot-hmi {
+  inset: 96px 150px 64px;
+}
+/* Opening list: left edge on the page's padded column, a little smaller than V2 so the
+   title / checklist / counter column has room. */
+body[data-film-v3][data-film-browse] .robot-left-hmi {
+  left: 0;
+  top: 6px;
+  height: 520px;
+}

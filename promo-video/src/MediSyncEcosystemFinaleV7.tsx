@@ -1,3 +1,4 @@
+import { useMasterCut } from "./master/MasterCut";
 import { AbsoluteFill, Audio, Easing, Img, Sequence, interpolate, staticFile, useCurrentFrame } from "remotion";
 import markPaths from "./medisync-finale-mark.json";
 
@@ -138,7 +139,7 @@ function Brand({f}:{f:number}) {
   </div>;
 }
 
-const revisedCaptions=[
+export const finaleV8Captions=[
   [6,93,"高效派遣、直觀視覺化與智慧調度。"],
   [113,149,"MediSync。"],
   [167,220,"讓醫護專心照護。"],
@@ -146,21 +147,22 @@ const revisedCaptions=[
 
 const EcosystemFinale=({revisedVoice=false}:{revisedVoice?:boolean})=>{
   const f=useCurrentFrame();
-  const caption=(revisedVoice?revisedCaptions:subtitles).find(([a,b])=>f>=a&&f<b);
+  const master=useMasterCut();
+  const caption=master?undefined:(revisedVoice?finaleV8Captions:subtitles).find(([a,b])=>f>=a&&f<b);
   return <AbsoluteFill style={{background:paper,color:ink,fontFamily:"Arial, 'Droid Sans Fallback', sans-serif",overflow:"hidden"}}>
     <AbsoluteFill style={{background:"radial-gradient(ellipse at 50% 58%,#f1e5d9,transparent 69%)",opacity:1-step(f,107,151)}}/>
     {f<FINALE_V7_LOCK&&pages.map((page,index)=><Plane key={page.id} page={page} f={f} index={index}/>)}
     {f>=122&&<Brand f={f}/>}
     {caption&&<span lang="zh-Hant" style={{position:"absolute",bottom:21,left:"50%",transform:"translateX(-50%)",
       zIndex:10,color:"white",background:"#27221f",borderRadius:7,padding:"7px 16px",fontSize:28,whiteSpace:"nowrap"}}>{caption[2]}</span>}
-    <Sequence from={voiceStart.operations} layout="none"><Audio src={asset("operations.mp3")}/></Sequence>
-    <Sequence from={revisedVoice?108:voiceStart.brand} layout="none">
+    {!master&&<Sequence from={voiceStart.operations} layout="none"><Audio src={asset("operations.mp3")}/></Sequence>}
+    {!master&&<Sequence from={revisedVoice?108:voiceStart.brand} layout="none">
       <Audio src={revisedVoice?staticFile("medisync-ecosystem-finale-v8/brand.mp3"):asset("brand.mp3")}/>
-    </Sequence>
-    <Sequence from={FINALE_V7_LOCK-12} layout="none">
+    </Sequence>}
+    {!master&&<Sequence from={FINALE_V7_LOCK-12} layout="none">
       <Audio src={originalChime} volume={(fr)=>mix(.52,.34,step(fr,20,33))}/>
-    </Sequence>
-    <Audio src={asset("score.wav")} volume={(fr)=>mix(.82,.40,step(fr,144,158))}/>
+    </Sequence>}
+    {!master&&<Audio src={asset("score.wav")} volume={(fr)=>mix(.82,.40,step(fr,144,158))}/>}
   </AbsoluteFill>;
 };
 

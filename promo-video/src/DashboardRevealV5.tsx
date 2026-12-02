@@ -1,3 +1,4 @@
+import { useMasterCut } from "./master/MasterCut";
 import {
   AbsoluteFill,
   Audio,
@@ -77,14 +78,15 @@ const panels = [
   },
 ] as const;
 
-export type DashboardV5Props = { voiceover?: string };
+export type DashboardV5Props = { voiceover?: string; currentFleet?: boolean };
 
-export const DashboardRevealV5 = ({ voiceover }: DashboardV5Props) => {
+export const DashboardRevealV5 = ({ voiceover, currentFleet = false }: DashboardV5Props) => {
   const f = useCurrentFrame();
   const exit = ease(f, 60, 93);
   const camera = ease(f, 65, 170);
   const screen = ease(f, 72, 96);
-  const cue = captions.find((line) => f >= line.start && f < line.end);
+  const master = useMasterCut();
+  const cue = master ? undefined : captions.find((line) => f >= line.start && f < line.end);
   return (
     <AbsoluteFill
       style={{
@@ -94,8 +96,8 @@ export const DashboardRevealV5 = ({ voiceover }: DashboardV5Props) => {
         overflow: "hidden",
       }}
     >
-      <Audio src={staticFile("dashboard-v5/mix.wav")} volume={0.64} />
-      {voiceover && (
+      {!master && <Audio src={staticFile("dashboard-v5/mix.wav")} volume={0.64} />}
+      {voiceover && !master && (
         <Sequence from={6} layout="none">
           <Audio src={staticFile(voiceover)} volume={0.95} />
         </Sequence>
@@ -115,7 +117,7 @@ export const DashboardRevealV5 = ({ voiceover }: DashboardV5Props) => {
             width: 1600,
             height: 900,
             transformStyle: "preserve-3d",
-            transform: `translate3d(${32 * (1 - camera)}px,${65 * (1 - camera)}px,${-125 * (1 - camera)}px) rotateX(${7 * (1 - camera)}deg) rotateY(${-9 * (1 - camera)}deg) scale(1.055)`,
+            transform: `translate3d(${32 * (1 - camera)}px,${65 * (1 - camera)}px,${-125 * (1 - camera)}px) rotateX(${7 * (1 - camera)}deg) rotateY(${-9 * (1 - camera)}deg) scale(${currentFleet ? 1.025 : 1.055})`,
           }}
         >
           <Img
@@ -127,6 +129,7 @@ export const DashboardRevealV5 = ({ voiceover }: DashboardV5Props) => {
               borderRadius: 0,
               boxShadow: "0 14px 46px #513c241f",
               transform: "translateZ(-208px) scale(1.1067)",
+              filter: currentFleet ? "contrast(1.035)" : undefined,
             }}
           />
           {panels.map(({ name, ...motion }) => {
@@ -151,9 +154,9 @@ export const DashboardRevealV5 = ({ voiceover }: DashboardV5Props) => {
                     target={demo.completion}
                   />
                 ) : name === "fleet" ? (
-                  <FleetCountV5 />
+                  <FleetCountV5 currentFleet={currentFleet} />
                 ) : name === "network" ? (
-                  <NetworkV5 />
+                  <NetworkV5 currentFleet={currentFleet} />
                 ) : (
                   <Sequence from={40} layout="none">
                     <NativePanel name={name} width={width} height={height} />

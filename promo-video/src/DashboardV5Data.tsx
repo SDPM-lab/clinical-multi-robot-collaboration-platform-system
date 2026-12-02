@@ -62,7 +62,7 @@ export const BatteryGrowthV5 = () => {
   );
 };
 
-export const NetworkV5 = () => {
+export const NetworkV5 = ({currentFleet = false}: {currentFleet?: boolean} = {}) => {
   const frame = useCurrentFrame();
   const { wifi, orange } = metrics;
   const arcs = [
@@ -80,6 +80,7 @@ export const NetworkV5 = () => {
         height={140}
         style={{ display: "block" }}
       />
+      {currentFleet && <div style={{position: "absolute", left: 10, right: 10, bottom: 9, background: "#fff", textAlign: "center", color: "#3c5249", fontSize: 12, lineHeight: "24px"}}>ROS 2 connected</div>}
       <svg
         viewBox="0 0 64 48"
         style={{
@@ -108,10 +109,11 @@ export const NetworkV5 = () => {
   );
 };
 
-export const FleetCountV5 = () => {
+export const FleetCountV5 = ({currentFleet = false}: {currentFleet?: boolean} = {}) => {
   const f = useCurrentFrame();
-  const total = demo.robots.length;
-  const connected = demo.robots.filter((robot) => robot.connected).length;
+  const robots = currentFleet ? demo.robots.filter(robot => robot.floor === 1) : demo.robots;
+  const total = robots.length;
+  const connected = robots.filter((robot) => robot.connected).length;
   const count = Math.min(connected, Math.max(0, Math.floor((f - 189) / 4)));
   const { count: box, caption } = metrics.fleet;
   return (
@@ -151,7 +153,7 @@ export const FleetCountV5 = () => {
           fontSize: 11,
         }}
       >
-        {count} robots connected
+        {currentFleet ? connected : count} robots connected
       </div>
     </>
   );

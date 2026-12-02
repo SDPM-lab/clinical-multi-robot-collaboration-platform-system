@@ -1,3 +1,4 @@
+import { useMasterCut } from "./master/MasterCut";
 import { AbsoluteFill, Audio, Img, Sequence, staticFile, useCurrentFrame } from "remotion";
 import type { CSSProperties, ReactNode } from "react";
 import capture from "./task-creation-phase-vnext-capture.json";
@@ -194,7 +195,7 @@ const Notification = ({f}:{f:number})=>{
 const beforeOrder=timeOrder(false);
 const afterOrder=timeOrder(true);
 
-const Schedule=({f,cancelUpdate}:{f:number;cancelUpdate:boolean})=>{
+const Schedule=({f,cancelUpdate,cleanDialog}:{f:number;cancelUpdate:boolean;cleanDialog?:boolean})=>{
   const label=ease(f,360,370);
   const added = cancelUpdate ? ease(f,373,386) : 0;
   const removed = cancelUpdate ? ease(f,cancelCue.success,cancelCue.settled) : 0;
@@ -249,7 +250,7 @@ const Schedule=({f,cancelUpdate}:{f:number;cancelUpdate:boolean})=>{
       time={cancellationTask.start} height={118 * added * (1-removed)}
       opacity={added*(1-ease(f,cancelCue.success,cancelCue.success+10))}
       after={<TrashButton hovered={f>=489&&f<cancelCue.request}/>}/>}
-    {cancelDialog&&<CancelDialog opacity={ease(f,cancelCue.request,cancelCue.request+5)} submitting={f>=cancelCue.confirm}/>}
+    {cancelDialog&&<CancelDialog clean={cleanDialog} opacity={ease(f,cancelCue.request,cancelCue.request+5)} submitting={f>=cancelCue.confirm}/>}
     {cancelled&&<CancelToast opacity={ease(f,cancelCue.success,cancelCue.success+7)}/>}
     {cancelUpdate&&f>=475&&f<cancelCue.success+5&&<CursorTrack f={f} actions={cancelActions}
       opacity={ease(f,475,479)*(1-ease(f,cancelCue.success,cancelCue.success+5))}/>}
@@ -270,9 +271,10 @@ const TaskAnchor=({f}:{f:number})=>{
   </div>;
 };
 
-const TaskCreationFilm=({cancelUpdate=false}:{cancelUpdate?:boolean})=>{
+const TaskCreationFilm=({cancelUpdate=false,cleanDialog=false}:{cancelUpdate?:boolean;cleanDialog?:boolean})=>{
   const f=useCurrentFrame();
-  const line=captions.find(c=>f>=c.from&&f<c.to) ?? (cancelUpdate&&f>=466&&f<566?{from:466,to:566,text:cancelCaption}:undefined);
+  const master=useMasterCut();
+  const line=master?undefined:captions.find(c=>f>=c.from&&f<c.to) ?? (cancelUpdate&&f>=466&&f<566?{from:466,to:566,text:cancelCaption}:undefined);
   return <AbsoluteFill style={stage}>
     {f<78&&<div style={{opacity:1-ease(f,60,78)}}><Headline f={f}/></div>}
     {f>=75&&f<211&&<MapStage f={f}/>}
@@ -280,17 +282,17 @@ const TaskCreationFilm=({cancelUpdate=false}:{cancelUpdate?:boolean})=>{
     {f<283&&<CursorTrack f={f} actions={actions}
       opacity={f<58?1:f<109?1-ease(f,53,65):f<231?ease(f,109,118)*(1-ease(f,137,151))* (1-ease(f,185,201)):ease(f,231,237)}/>}
     {f>=300&&f<359&&<Notification f={f}/>}
-    {f>=359&&<Schedule f={f} cancelUpdate={cancelUpdate}/>}
+    {f>=359&&<Schedule f={f} cancelUpdate={cancelUpdate} cleanDialog={cleanDialog}/>}
     {f>=359&&f<374&&<TaskAnchor f={f}/>}
     {line&&<div style={{position:"absolute",bottom:27,left:0,right:0,textAlign:"center",fontSize:29,fontWeight:700,
       opacity:ease(f,line.from,line.from+3)*(1-ease(f,line.to-3,line.to))}}>
       <span style={{background:"#241e1bed",color:"white",borderRadius:7,padding:"6px 17px"}}>{line.text}</span>
     </div>}
-    <Audio src={staticFile(cancelUpdate ? "task-dispatch-cancel-update/score.wav" : "task-creation-v10/score.wav")} volume={.76}/>
-    <Audio src={staticFile("task-creation-v10/voice.wav")} volume={.94}/>
+    {!master&&<Audio src={staticFile(cancelUpdate ? "task-dispatch-cancel-update/score.wav" : "task-creation-v10/score.wav")} volume={.76}/>}
+    {!master&&<Audio src={staticFile("task-creation-v10/voice.wav")} volume={.94}/>}
     {cancelUpdate&&<>
-      <Sequence from={cancelCue.voice} layout="none"><Audio src={staticFile("task-dispatch-cancel-update/voice.mp3")} volume={.94}/></Sequence>
-      {[cancelCue.request,cancelCue.confirm].map(cue=><Sequence key={cue} from={cue} layout="none">
+      {!master&&<Sequence from={cancelCue.voice} layout="none"><Audio src={staticFile("task-dispatch-cancel-update/voice.mp3")} volume={.94}/></Sequence>}
+      {!master&&[cancelCue.request,cancelCue.confirm].map(cue=><Sequence key={cue} from={cue} layout="none">
         <Audio src={staticFile("task-dispatch-cancel-update/click.wav")} volume={.72}/>
       </Sequence>)}
     </>}
@@ -298,4 +300,4 @@ const TaskCreationFilm=({cancelUpdate=false}:{cancelUpdate?:boolean})=>{
 };
 
 export const TaskCreationPhaseVNext=()=> <TaskCreationFilm/>;
-export const TaskDispatchPhase_CancelUpdate=()=> <TaskCreationFilm cancelUpdate/>;
+export const TaskDispatchPhase_CancelUpdate=({cleanDialog=false}:{cleanDialog?:boolean}={})=> <TaskCreationFilm cancelUpdate cleanDialog={cleanDialog}/>;
