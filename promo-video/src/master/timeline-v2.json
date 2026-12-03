@@ -1,0 +1,154 @@
+{
+  "fps": 30,
+  "blocks": [
+    {
+      "id": "phase1",
+      "duration": 300
+    },
+    {
+      "id": "toc",
+      "duration": 96,
+      "to": 1,
+      "style": "wheel",
+      "slow": [
+        [
+          0,
+          96,
+          0.78
+        ]
+      ]
+    },
+    {
+      "id": "phase2",
+      "duration": 600
+    },
+    {
+      "id": "toc",
+      "duration": 96,
+      "to": 2,
+      "style": "dial",
+      "slow": [
+        [
+          0,
+          96,
+          0.78
+        ]
+      ]
+    },
+    {
+      "id": "ppo",
+      "duration": 750,
+      "slow": [
+        [
+          60,
+          745,
+          0.85
+        ]
+      ]
+    },
+    {
+      "id": "toc",
+      "duration": 96,
+      "to": 3,
+      "style": "depth",
+      "slow": [
+        [
+          0,
+          96,
+          0.78
+        ]
+      ]
+    },
+    {
+      "id": "livemap",
+      "duration": 544,
+      "trim": 56
+    },
+    {
+      "id": "toc",
+      "duration": 96,
+      "to": 4,
+      "style": "rail",
+      "slow": [
+        [
+          0,
+          96,
+          0.78
+        ]
+      ]
+    },
+    {
+      "id": "robot",
+      "duration": 240
+    },
+    {
+      "id": "toc",
+      "duration": 96,
+      "to": 5,
+      "style": "flap",
+      "slow": [
+        [
+          0,
+          96,
+          0.78
+        ]
+      ]
+    },
+    {
+      "id": "history",
+      "duration": 396
+    },
+    {
+      "id": "finale",
+      "duration": 240,
+      "tail": 75
+    }
+  ],
+  "joins": [
+    {
+      "kind": "recede",
+      "length": 22
+    },
+    {
+      "kind": "gradient",
+      "length": 32
+    },
+    {
+      "kind": "recede",
+      "length": 22
+    },
+    {
+      "kind": "flip",
+      "length": 32
+    },
+    {
+      "kind": "recede",
+      "length": 22
+    },
+    {
+      "kind": "crane",
+      "length": 36
+    },
+    {
+      "kind": "recede",
+      "length": 22
+    },
+    {
+      "kind": "card3d",
+      "length": 36
+    },
+    {
+      "kind": "recede",
+      "length": 22
+    },
+    {
+      "kind": "cube",
+      "length": 34
+    },
+    {
+      "kind": "match",
+      "length": 12
+    }
+  ],
+  "finaleLock": 158
+}

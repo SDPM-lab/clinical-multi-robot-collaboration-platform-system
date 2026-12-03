@@ -1,0 +1,31 @@
+{
+  "fps": 30,
+  "blocks": [
+    {"id": "phase1", "duration": 300},
+    {"id": "toc", "duration": 74, "to": 1},
+    {"id": "phase2", "duration": 600},
+    {"id": "toc", "duration": 74, "to": 2},
+    {"id": "ppo", "duration": 750, "holds": [[218, 40], [345, 40], [438, 45], [579, 75], [674, 40], [749, 20]]},
+    {"id": "toc", "duration": 74, "to": 3},
+    {"id": "livemap", "duration": 544, "trim": 56},
+    {"id": "toc", "duration": 74, "to": 4},
+    {"id": "robot", "duration": 240},
+    {"id": "toc", "duration": 74, "to": 5},
+    {"id": "history", "duration": 414},
+    {"id": "finale", "duration": 240}
+  ],
+  "joins": [
+    {"kind": "recede", "length": 18},
+    {"kind": "gradient", "length": 26},
+    {"kind": "recede", "length": 18},
+    {"kind": "flip", "length": 28},
+    {"kind": "recede", "length": 18},
+    {"kind": "crane", "length": 32},
+    {"kind": "recede", "length": 18},
+    {"kind": "card3d", "length": 32},
+    {"kind": "recede", "length": 18},
+    {"kind": "cube", "length": 32},
+    {"kind": "match", "length": 10}
+  ],
+  "finaleLock": 158
+}

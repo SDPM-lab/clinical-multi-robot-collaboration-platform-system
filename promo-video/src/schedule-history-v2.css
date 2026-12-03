@@ -1,0 +1,25 @@
+.sh-v2 .sh-stats-space { top:91px; }
+.sh-v2 .sh-stats section { height:105px; }
+.sh-v2 .sh-stats section strong { font-size:43px; }
+.sh-v2 .sh-records { top:249px; bottom:78px; padding:14px; }
+.sh-v2 .sh-toolbar { margin-bottom:11px; }
+.sh-v2 .sh-grid { grid-template-columns:1.57fr .94fr .68fr .45fr 1.46fr .62fr .79fr .54fr; gap:9px; }
+.sh-v2 .sh-column-head { padding:10px 13px; }
+.sh-v2 .sh-day { margin:12px 0 8px; }
+.sh-v2 .sh-row { min-height:67px; margin-bottom:6px; padding:0 11px; }
+.sh-v2 .sh-row:last-child { margin-bottom:0; }
+.sh-v2 .sh-row .sh-endpoints { white-space:normal; display:block; }
+.sh-v2 .sh-row .sh-state { font-size:14px; }
+.sh-v2 .sh-delay { color:#925913; font-weight:650; }
+.sh-v2 .sh-filter { border:1px solid #dddeda; border-radius:7px; background:#f5f6f3; padding:10px 12px; }
+.sh-v2 .sh-details { top:91px; }
+.sh-v2 .sh-facts,.sh-v2 .sh-route-timeline { padding:21px 20px 18px; }
+.sh-v2 .sh-facts dl { gap:16px 10px; }
+.sh-v2 .sh-facts dd { font-size:17px; }
+.sh-v2 .sh-map { height:328px; }
+.sh-v2 .sh-map svg { height:295px; }
+.sh-v2 .sh-timeline li { min-height:59px; }
+.sh-v2 .sh-timeline-track { top:61px; height:118px; }
+.sh-v2 .sh-timeline li strong,.sh-v2 .sh-timeline li time { font-size:17px; }
+
+.sh-v2 .sh-filter { display:flex; align-items:center; gap:6px; }
