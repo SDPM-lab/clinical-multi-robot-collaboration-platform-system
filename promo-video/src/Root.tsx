@@ -2,6 +2,7 @@ import { RobotStatusPhaseAuthenticUI, RobotStatusPhaseAuthenticUIV2 } from "./Ro
 import { RobotStatusPhaseAuthenticUIV3 } from "./RobotStatusPhaseAuthenticUIV3";
 import { MASTER_CUT_FRAMES, MediSyncMasterCut } from "./master/MediSyncMasterCut";
 import { MASTER_CUT_V3_FRAMES, MediSyncMasterCutV3 } from "./master/MediSyncMasterCutV3";
+import { MASTER_CUT_V4_FRAMES, MediSyncMasterCutV4 } from "./master/MediSyncMasterCutV4";
 import { MASTER_CUT_V2_FRAMES, MediSyncMasterCutV2 } from "./master/MediSyncMasterCutV2";
 import { PPOSchedulingPrototypeV12, PPOSchedulingPrototypeV13, PPOSchedulingPrototypeV14 } from "./PPOSchedulingPrototypeV12";
 import { PPOSchedulingPrototypeV11 } from "./PPOSchedulingPrototypeV11";
@@ -78,6 +79,7 @@ export const RemotionRoot: React.FC = () => {
       <MyComposition />
       <Composition id="MediSync-MasterCut" component={MediSyncMasterCut} width={1920} height={1080} fps={30} durationInFrames={MASTER_CUT_FRAMES} />
       <Composition id="MediSync-MasterCut-V3" component={MediSyncMasterCutV3} width={1920} height={1080} fps={30} durationInFrames={MASTER_CUT_V3_FRAMES} />
+      <Composition id="MediSync-MasterCut-V4" component={MediSyncMasterCutV4} width={1920} height={1080} fps={30} durationInFrames={MASTER_CUT_V4_FRAMES} />
       <Composition id="MediSync-MasterCut-V2" component={MediSyncMasterCutV2} width={1920} height={1080} fps={30} durationInFrames={MASTER_CUT_V2_FRAMES} />
       <Folder name="Brand-Finale">
         <Composition id="MediSyncEcosystemFinaleV2" component={MediSyncEcosystemFinaleV2} width={1920} height={1080} fps={30} durationInFrames={330} />

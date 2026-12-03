@@ -32,7 +32,7 @@ const step = (frame: number, start: number, end: number) =>
     extrapolateRight: "clamp",
   });
 
-const ScheduleHistoryIframe = ({frame, version, fastReveal = false, stagedDetails = false}: {frame: number; version: 8 | 9; fastReveal?: boolean; stagedDetails?: boolean}) => {
+const ScheduleHistoryIframe = ({frame, version, fastReveal = false, stagedDetails = false, twinkleRouteNodes = false}: {frame: number; version: 8 | 9; fastReveal?: boolean; stagedDetails?: boolean; twinkleRouteNodes?: boolean}) => {
   const iframe = useRef<HTMLIFrameElement>(null);
   const initialized = useRef(false);
   const [handle] = useState(() => delayRender("Loading Vue history and MediSync navigation graph"));
@@ -73,13 +73,33 @@ const ScheduleHistoryIframe = ({frame, version, fastReveal = false, stagedDetail
         } else {
           cancelRender(new Error("Schedule History did not load its weekly fixtures or Map route"));
         }
+        if (twinkleRouteNodes) {
+          const dots = iframe.current?.contentDocument?.querySelectorAll<SVGCircleElement>(
+            ".history-detail .route-map .location-node circle:not(.station-hit):not(.station-halo), .history-detail .route-map .compact-endpoint circle",
+          );
+          const rightToLeft = Array.from(dots ?? [])
+            .map(dot => ({dot, left: dot.getBoundingClientRect().left}))
+            .sort((a, b) => b.left - a.left);
+          rightToLeft.forEach(({dot}, index) => {
+            const age = frame - 292 - index * 0.55;
+            const phase = ((age % 34) + 34) % 34;
+            const pulse = age < 0 || phase > 12 ? 0 : Math.sin(Math.PI * phase / 12);
+            dot.style.opacity = String(0.68 + 0.32 * pulse);
+            dot.style.filter = pulse > 0.02
+              ? `drop-shadow(0 0 ${7 * pulse}px rgba(255,182,133,${0.8 * pulse}))`
+              : "none";
+            dot.style.transformBox = "fill-box";
+            dot.style.transformOrigin = "center";
+            dot.style.transform = `scale(${1 + 0.38 * pulse})`;
+          });
+        }
       } catch (error) {
         cancelRender(error);
       }
     };
     paint();
     return () => cancelAnimationFrame(request);
-  }, [frame, handle, stagedDetails]);
+  }, [frame, handle, stagedDetails, twinkleRouteNodes]);
 
   return <IFrame
     ref={iframe}
@@ -89,14 +109,14 @@ const ScheduleHistoryIframe = ({frame, version, fastReveal = false, stagedDetail
   />;
 };
 
-const ScheduleHistoryFilm = ({version, fastReveal = false, stagedDetails = false}: {version: 8 | 9; fastReveal?: boolean; stagedDetails?: boolean}) => {
+const ScheduleHistoryFilm = ({version, fastReveal = false, stagedDetails = false, twinkleRouteNodes = false}: {version: 8 | 9; fastReveal?: boolean; stagedDetails?: boolean; twinkleRouteNodes?: boolean}) => {
   const frame = useCurrentFrame();
   const title = step(frame, 5, 25) * (1 - step(frame, 88, 104));
   const master = useMasterCut();
   const caption = master ? undefined : scheduleHistoryCaptions.find(([from, to]) => frame >= from && frame < to);
   const sound = (name: string) => staticFile(`schedule-history-phase-v7/${name}.wav`);
   return <AbsoluteFill className="sh-film sh-v3 sh-v4 sh-v6" durationInFrames={414}>
-    <ScheduleHistoryIframe frame={frame} version={version} fastReveal={fastReveal} stagedDetails={stagedDetails}/>
+    <ScheduleHistoryIframe frame={frame} version={version} fastReveal={fastReveal} stagedDetails={stagedDetails} twinkleRouteNodes={twinkleRouteNodes}/>
     {frame < 105 && <Img className="sh4-stage-brand"
       src={staticFile("schedule-history-phase-v6/medisync-wordmark.png")}
       style={{opacity: 1 - step(frame, 95, 105)}} alt="MediSync"/>}
@@ -118,4 +138,4 @@ const ScheduleHistoryFilm = ({version, fastReveal = false, stagedDetails = false
 };
 
 export const ScheduleHistoryPhaseV8 = () => <ScheduleHistoryFilm version={8}/>;
-export const ScheduleHistoryPhaseV9 = ({fastReveal = false, stagedDetails = false}: {fastReveal?: boolean; stagedDetails?: boolean} = {}) => <ScheduleHistoryFilm version={9} fastReveal={fastReveal} stagedDetails={stagedDetails}/>;
+export const ScheduleHistoryPhaseV9 = ({fastReveal = false, stagedDetails = false, twinkleRouteNodes = false}: {fastReveal?: boolean; stagedDetails?: boolean; twinkleRouteNodes?: boolean} = {}) => <ScheduleHistoryFilm version={9} fastReveal={fastReveal} stagedDetails={stagedDetails} twinkleRouteNodes={twinkleRouteNodes}/>;
